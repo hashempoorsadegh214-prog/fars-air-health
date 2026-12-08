@@ -293,7 +293,7 @@
   <div id="map"></div>
 
   <script>
-    const map = L.map('map', {
+    var map = L.map('map', {
       center: [29.3, 53.2],
       zoom: 7,
       zoomControl: false
@@ -306,26 +306,26 @@
       maxZoom: 18
     }).addTo(map);
 
-    let forecastData = null;
-    let markersLayer = L.layerGroup().addTo(map);
-    let activePollutant = 'pm25';
+    var forecastData = null;
+    var markersLayer = L.layerGroup().addTo(map);
+    var activePollutant = 'pm25';
 
-    const dateSelect = document.getElementById('date-select');
-    const statMin = document.getElementById('stat-min');
-    const statMean = document.getElementById('stat-mean');
-    const statMax = document.getElementById('stat-max');
-    const sidebar = document.getElementById('sidebar');
-    const sidebarToggle = document.getElementById('sidebar-toggle');
+    var dateSelect = document.getElementById('date-select');
+    var statMin = document.getElementById('stat-min');
+    var statMean = document.getElementById('stat-mean');
+    var statMax = document.getElementById('stat-max');
+    var sidebar = document.getElementById('sidebar');
+    var sidebarToggle = document.getElementById('sidebar-toggle');
 
-    sidebarToggle.addEventListener('click', () => {
+    sidebarToggle.addEventListener('click', function() {
       sidebar.classList.toggle('hidden');
       document.body.classList.toggle('sidebar-closed');
-      setTimeout(() => { map.invalidateSize(); }, 300);
+      setTimeout(function() { map.invalidateSize(); }, 300);
     });
 
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
         e.target.classList.add('active');
         activePollutant = e.target.dataset.pollutant;
         updateLegendTicks();
@@ -334,7 +334,7 @@
     });
 
     function updateLegendTicks() {
-      const ticks = document.getElementById('legend-ticks');
+      var ticks = document.getElementById('legend-ticks');
       if (activePollutant === 'pm25') {
         ticks.innerHTML = '<span>0</span><span>12</span><span>35.4</span><span>55.4</span><span>150.4</span><span>250+</span>';
       } else {
@@ -364,46 +364,45 @@
       markersLayer.clearLayers();
       if (!forecastData || !forecastData.days) return;
 
-      const selDate = dateSelect.value;
-      const day = forecastData.days.find(d => d.date === selDate);
+      var selDate = dateSelect.value;
+      var day = forecastData.days.find(function(d) { return d.date === selDate; });
       if (!day) return;
 
       if (day.stats && day.stats[activePollutant]) {
-        const s = day.stats[activePollutant];
+        var s = day.stats[activePollutant];
         statMin.innerText = Number(s.min).toFixed(1);
         statMean.innerText = Number(s.mean).toFixed(1);
         statMax.innerText = Number(s.max).toFixed(1);
       } else if (day.pollutants && day.pollutants[activePollutant]) {
-        const p = day.pollutants[activePollutant];
+        var p = day.pollutants[activePollutant];
         statMin.innerText = Number(p.min).toFixed(1);
         statMean.innerText = Number(p.mean).toFixed(1);
         statMax.innerText = Number(p.max).toFixed(1);
       }
 
       if (day.points && Array.isArray(day.points)) {
-        day.points.forEach(p => {
-          const val = p[activePollutant];
+        day.points.forEach(function(p) {
+          var val = p[activePollutant];
           if (val !== undefined && val !== null) {
-            const aqi = getAqiColor(val, activePollutant);
-            const circle = L.circleMarker([p.lat, p.lon], {
+            var aqi = getAqiColor(val, activePollutant);
+            var circle = L.circleMarker([p.lat, p.lon], {
               radius: 6,
               fillColor: aqi.color,
               fillOpacity: 0.85,
               color: aqi.color,
               weight: 1
             });
-            circle.bindTooltip(`<b>${activePollutant.toUpperCase()}:</b> ${val} µg/m³<br>وضعیت: ${aqi.label}`);
+            circle.bindTooltip('<b>' + activePollutant.toUpperCase() + ':</b> ' + val + ' µg/m³<br>وضعیت: ' + aqi.label);
             markersLayer.addLayer(circle);
           }
         });
       }
     }
 
-    // بارگذاری مرز استان
     fetch('fars.json?v=' + Date.now())
-      .then(r => r.json())
-      .then(geo => {
-        const farsBorderLayer = L.geoJSON(geo, {
+      .then(function(r) { return r.json(); })
+      .then(function(geo) {
+        var farsBorderLayer = L.geoJSON(geo, {
           style: {
             color: '#1e293b',
             weight: 2.5,
@@ -413,16 +412,16 @@
         }).addTo(map);
         map.fitBounds(farsBorderLayer.getBounds(), { padding: [20, 20] });
       })
-      .catch(err => console.error("Error fars.json:", err));
+      .catch(function(err) { console.error("Error fars.json:", err); });
 
     fetch('data/air_quality_forecast.json?v=' + Date.now())
-      .then(r => r.json())
-      .then(data => {
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
         forecastData = data;
         dateSelect.innerHTML = '';
         if (forecastData.days && forecastData.days.length > 0) {
-          forecastData.days.forEach(d => {
-            const opt = document.createElement('option');
+          forecastData.days.forEach(function(d) {
+            var opt = document.createElement('option');
             opt.value = d.date;
             opt.textContent = d.date;
             dateSelect.appendChild(opt);
@@ -432,7 +431,7 @@
         updateLegendTicks();
         renderMap();
       })
-      .catch(err => console.error("Error JSON:", err));
+      .catch(function(err) { console.error("Error JSON:", err); });
   </script>
 </body>
 </html>
