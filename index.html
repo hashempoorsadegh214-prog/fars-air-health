@@ -1,438 +1,145 @@
-<!DOCTYPE html>
-<html lang="fa" dir="rtl">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>سامانه پایش کیفیت هوای استان فارس (CAMS)</title>
-  
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/misc/Farsi-Digits/font-face.css" rel="stylesheet" type="text/css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+import os
+import glob
+import json
+import numpy as np
+import xarray as xr
+from shapely.geometry import shape, Point
+from datetime import datetime, timezone, timedelta
+from scipy.interpolate import griddata
 
-  <style>
-    :root {
-      --primary: #2563eb;
-      --bg-panel: rgba(255, 255, 255, 0.95);
-      --text-main: #0f172a;
-      --text-muted: #64748b;
-      --border-color: #e2e8f0;
+TEHRAN_TZ = timezone(timedelta(hours=3, minutes=30))
+
+def get_fars_polygon(geojson_path="fars.json"):
+    with open(geojson_path, "r", encoding="utf-8") as f:
+        geo = json.load(f)
+    if "features" in geo:
+        return shape(geo["features"][0]["geometry"])
+    return shape(geo)
+
+def process_cams_interpolated():
+    nc_files = glob.glob("data/*.nc")
+    if not nc_files:
+        print("[ERROR] هیچ فایل netCDF در فولدر data یافت نشد.")
+        return
+
+    latest_nc = max(nc_files, key=os.path.getctime)
+    print(f"[CAMS] پردازش فایل: {latest_nc}")
+    ds = xr.open_dataset(latest_nc)
+
+    fars_poly = get_fars_polygon("fars.json")
+    min_lon, min_lat, max_lon, max_lat = fars_poly.bounds
+
+    # شناسایی نام متغیرهای آلاینده در فایل
+    pm25_var = "pm2p5" if "pm2p5" in ds else ("particulate_matter_2.5um" if "particulate_matter_2.5um" in ds else None)
+    pm10_var = "pm10" if "pm10" in ds else ("particulate_matter_10um" if "particulate_matter_10um" in ds else None)
+
+    # ایجاد شبکه منظم درون‌یابی با فواصل حدود ۸ تا ۱۰ کیلومتر
+    step = 0.08
+    grid_lat = np.arange(min_lat - 0.08, max_lat + 0.08, step)
+    grid_lon = np.arange(min_lon - 0.08, max_lon + 0.08, step)
+    grid_x, grid_y = np.meshgrid(grid_lon, grid_lat)
+
+    # نقاط داده خام CAMS
+    raw_lats = ds["latitude"].values
+    raw_lons = ds["longitude"].values
+    raw_x, raw_y = np.meshgrid(raw_lons, raw_lats)
+    cams_points = np.column_stack((raw_x.ravel(), raw_y.ravel()))
+
+    # فیلتر کردن دقیق مختصات به محدوده استان فارس
+    fars_targets = []
+    fars_coords = []
+    for y_idx in range(len(grid_lat)):
+        for x_idx in range(len(grid_lon)):
+            lon_val = float(grid_x[y_idx, x_idx])
+            lat_val = float(grid_y[y_idx, x_idx])
+            pt = Point(lon_val, lat_val)
+            if fars_poly.contains(pt):
+                fars_targets.append((lat_val, lon_val))
+                fars_coords.append((lon_val, lat_val))
+
+    target_points = np.array(fars_coords)
+    print(f"[CAMS] تعداد {len(target_points)} نقطه درون مرز استان فارس محاسبه خواهد شد.")
+
+    # دسته‌بندی زمانی به افق‌های روزانه به وقت ایران
+    times = ds["valid_time"].values if "valid_time" in ds else ds["time"].values
+    day_indices = {}
+    for idx, t in enumerate(times):
+        dt_utc = datetime.fromtimestamp(t.astype('datetime64[s]').astype(int), tz=timezone.utc)
+        dt_tehran = dt_utc.astimezone(TEHRAN_TZ)
+        day_str = dt_tehran.strftime("%Y-%m-%d")
+        if day_str not in day_indices:
+            day_indices[day_str] = []
+        day_indices[day_str].append(idx)
+
+    output = {
+        "title": "CAMS Air Quality Interpolated - Fars Province",
+        "initialization_date": datetime.now(TEHRAN_TZ).strftime("%Y-%m-%d %H:%M"),
+        "resolution_deg": step,
+        "days": []
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: 'Vazirmatn', -apple-system, sans-serif;
-    }
+    for day_str, time_idxs in day_indices.items():
+        if "valid_time" in ds:
+            sub_25 = ds[pm25_var].isel(valid_time=time_idxs).mean(dim="valid_time").values
+            sub_10 = ds[pm10_var].isel(valid_time=time_idxs).mean(dim="valid_time").values
+        else:
+            sub_25 = ds[pm25_var].isel(time=time_idxs).mean(dim="time").values
+            sub_10 = ds[pm10_var].isel(time=time_idxs).mean(dim="time").values
 
-    html, body {
-      width: 100%;
-      height: 100vh;
-      overflow: hidden;
-      background: #f8fafc;
-    }
+        # تبدیل واحد به میکروگرم بر مترمکعب
+        if np.nanmean(sub_25) < 0.001:
+            sub_25 = sub_25 * 1e9
+        if np.nanmean(sub_10) < 0.001:
+            sub_10 = sub_10 * 1e9
 
-    #map {
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-    }
+        val_25_raw = sub_25.ravel()
+        val_10_raw = sub_10.ravel()
 
-    #sidebar-toggle {
-      position: absolute;
-      top: 20px;
-      right: 375px;
-      z-index: 1001;
-      background: #ffffff;
-      color: var(--text-main);
-      border: 1px solid var(--border-color);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-      width: 42px;
-      height: 42px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      font-size: 20px;
-    }
+        # درون‌یابی دو مرحله‌ای پیوسته
+        interp_25 = griddata(cams_points, val_25_raw, target_points, method="linear")
+        mask_nan_25 = np.isnan(interp_25)
+        if np.any(mask_nan_25):
+            interp_25[mask_nan_25] = griddata(cams_points, val_25_raw, target_points[mask_nan_25], method="nearest")
 
-    #sidebar-toggle:hover {
-      background: #f1f5f9;
-      color: var(--primary);
-    }
+        interp_10 = griddata(cams_points, val_10_raw, target_points, method="linear")
+        mask_nan_10 = np.isnan(interp_10)
+        if np.any(mask_nan_10):
+            interp_10[mask_nan_10] = griddata(cams_points, val_10_raw, target_points[mask_nan_10], method="nearest")
 
-    body.sidebar-closed #sidebar-toggle {
-      right: 20px;
-    }
+        day_points = []
+        for (lat_val, lon_val), v25, v10 in zip(fars_targets, interp_25, interp_10):
+            day_points.append({
+                "lat": round(lat_val, 3),
+                "lon": round(lon_val, 3),
+                "pm25": round(float(v25), 1),
+                "pm10": round(float(v10), 1)
+            })
 
-    #sidebar {
-      position: absolute;
-      top: 20px;
-      right: 20px;
-      width: 340px;
-      max-height: calc(100vh - 40px);
-      background: var(--bg-panel);
-      backdrop-filter: blur(10px);
-      z-index: 1000;
-      border-radius: 16px;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
-      border: 1px solid var(--border-color);
-      display: flex;
-      flex-direction: column;
-      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      overflow: hidden;
-    }
+        all_pm25 = [p["pm25"] for p in day_points]
+        all_pm10 = [p["pm10"] for p in day_points]
 
-    #sidebar.hidden {
-      transform: translateX(370px);
-    }
+        output["days"].append({
+            "date": day_str,
+            "stats": {
+                "pm25": {
+                    "min": round(float(np.min(all_pm25)), 1),
+                    "mean": round(float(np.mean(all_pm25)), 1),
+                    "max": round(float(np.max(all_pm25)), 1)
+                },
+                "pm10": {
+                    "min": round(float(np.min(all_pm10)), 1),
+                    "mean": round(float(np.mean(all_pm10)), 1),
+                    "max": round(float(np.max(all_pm10)), 1)
+                }
+            },
+            "points": day_points
+        })
 
-    .sidebar-header {
-      padding: 16px 20px;
-      border-bottom: 1px solid var(--border-color);
-      background: #ffffff;
-    }
+    os.makedirs("data", exist_ok=True)
+    out_file = "data/air_quality_forecast.json"
+    with open(out_file, "w", encoding="utf-8") as f:
+        json.dump(output, f, ensure_ascii=False)
+    print(f"[CAMS] داده‌های درون‌یابی‌شده در {out_file} ذخیره شدند.")
 
-    .sidebar-header h1 {
-      font-size: 15px;
-      font-weight: 700;
-      color: var(--text-main);
-    }
-
-    .sidebar-header p {
-      font-size: 11px;
-      color: var(--text-muted);
-      margin-top: 4px;
-    }
-
-    .sidebar-content {
-      padding: 16px 20px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .form-group label {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text-main);
-    }
-
-    select {
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border-color);
-      background: #ffffff;
-      font-size: 13px;
-      color: var(--text-main);
-      outline: none;
-    }
-
-    .pollutant-tabs {
-      display: flex;
-      gap: 6px;
-      background: #e2e8f0;
-      padding: 4px;
-      border-radius: 10px;
-    }
-
-    .tab-btn {
-      flex: 1;
-      padding: 7px 0;
-      border: none;
-      background: transparent;
-      border-radius: 7px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      color: var(--text-muted);
-      transition: all 0.2s;
-    }
-
-    .tab-btn.active {
-      background: #ffffff;
-      color: var(--primary);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-    }
-
-    .stat-card {
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      padding: 12px;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      text-align: center;
-    }
-
-    .stat-item {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .stat-label {
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .stat-val {
-      font-size: 15px;
-      font-weight: 700;
-      color: var(--text-main);
-    }
-
-    .legend-box {
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      padding: 12px;
-    }
-
-    .legend-title {
-      font-size: 11px;
-      font-weight: 600;
-      margin-bottom: 8px;
-      color: var(--text-main);
-      display: flex;
-      justify-content: space-between;
-    }
-
-    .legend-bar {
-      height: 12px;
-      border-radius: 6px;
-      background: linear-gradient(to left, #7e0023, #8f3f97, #ff0000, #ff7e00, #ffff00, #00e400);
-      margin-bottom: 6px;
-    }
-
-    .legend-ticks {
-      display: flex;
-      justify-content: space-between;
-      font-size: 10px;
-      color: var(--text-muted);
-      direction: ltr;
-    }
-
-    .status-badge {
-      font-size: 11px;
-      padding: 7px 10px;
-      border-radius: 8px;
-      background: #ecfdf5;
-      color: #065f46;
-      border: 1px solid #a7f3d0;
-      text-align: center;
-      line-height: 1.6;
-    }
-  </style>
-</head>
-<body>
-
-  <button id="sidebar-toggle" title="مخفی / نمایش منو">☰</button>
-
-  <aside id="sidebar">
-    <div class="sidebar-header">
-      <h1>پیش‌بینی کیفیت هوای استان فارس</h1>
-      <p>بر اساس مدل CAMS کپرنیک اتحادیه اروپا</p>
-    </div>
-
-    <div class="sidebar-content">
-      <div class="form-group">
-        <label>شاخص آلاینده:</label>
-        <div class="pollutant-tabs">
-          <button class="tab-btn active" data-pollutant="pm25">ذرات PM2.5</button>
-          <button class="tab-btn" data-pollutant="pm10">ذرات PM10</button>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label for="date-select">تاریخ پیش‌بینی:</label>
-        <select id="date-select"></select>
-      </div>
-
-      <div class="stat-card">
-        <div class="stat-item">
-          <span class="stat-label">کمینه</span>
-          <span class="stat-val" id="stat-min">-</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">میانگین</span>
-          <span class="stat-val" id="stat-mean">-</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">بیشینه</span>
-          <span class="stat-val" id="stat-max">-</span>
-        </div>
-      </div>
-
-      <div class="legend-box">
-        <div class="legend-title">
-          <span>راهنمای رنگی غلظت</span>
-          <span>µg/m³</span>
-        </div>
-        <div class="legend-bar"></div>
-        <div class="legend-ticks" id="legend-ticks"></div>
-      </div>
-
-      <div class="status-badge" id="info-status">
-        داده‌های درون‌یابی‌شده در محدوده مرز استان فارس
-      </div>
-    </div>
-  </aside>
-
-  <div id="map"></div>
-
-  <script>
-    const map = L.map('map', {
-      center: [29.3, 53.2],
-      zoom: 7,
-      zoomControl: false
-    });
-
-    L.control.zoom({ position: 'bottomleft' }).addTo(map);
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 18
-    }).addTo(map);
-
-    let forecastData = null;
-    let markersLayer = L.layerGroup().addTo(map);
-    let activePollutant = 'pm25';
-
-    const dateSelect = document.getElementById('date-select');
-    const statMin = document.getElementById('stat-min');
-    const statMean = document.getElementById('stat-mean');
-    const statMax = document.getElementById('stat-max');
-    const sidebar = document.getElementById('sidebar');
-    const sidebarToggle = document.getElementById('sidebar-toggle');
-
-    sidebarToggle.addEventListener('click', () => {
-      sidebar.classList.toggle('hidden');
-      document.body.classList.toggle('sidebar-closed');
-      setTimeout(() => { map.invalidateSize(); }, 300);
-    });
-
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        e.target.classList.add('active');
-        activePollutant = e.target.dataset.pollutant;
-        updateLegendTicks();
-        renderMap();
-      });
-    });
-
-    function updateLegendTicks() {
-      const ticks = document.getElementById('legend-ticks');
-      if (activePollutant === 'pm25') {
-        ticks.innerHTML = '<span>0</span><span>12</span><span>35.4</span><span>55.4</span><span>150.4</span><span>250+</span>';
-      } else {
-        ticks.innerHTML = '<span>0</span><span>54</span><span>154</span><span>254</span><span>354</span><span>424+</span>';
-      }
-    }
-
-    function getAqiColor(val, pollutant) {
-      if (pollutant === 'pm25') {
-        if (val <= 12.0) return { color: '#00e400', label: 'پاک' };
-        if (val <= 35.4) return { color: '#ffff00', label: 'قابل قبول' };
-        if (val <= 55.4) return { color: '#ff7e00', label: 'ناسالم برای گروه‌های حساس' };
-        if (val <= 150.4) return { color: '#ff0000', label: 'ناسالم' };
-        if (val <= 250.4) return { color: '#8f3f97', label: 'بسیار ناسالم' };
-        return { color: '#7e0023', label: 'خطرناک' };
-      } else {
-        if (val <= 54.0) return { color: '#00e400', label: 'پاک' };
-        if (val <= 154.0) return { color: '#ffff00', label: 'قابل قبول' };
-        if (val <= 254.0) return { color: '#ff7e00', label: 'ناسالم برای گروه‌های حساس' };
-        if (val <= 354.0) return { color: '#ff0000', label: 'ناسالم' };
-        if (val <= 424.0) return { color: '#8f3f97', label: 'بسیار ناسالم' };
-        return { color: '#7e0023', label: 'خطرناک' };
-      }
-    }
-
-    function renderMap() {
-      markersLayer.clearLayers();
-      if (!forecastData || !forecastData.days) return;
-
-      const selDate = dateSelect.value;
-      const day = forecastData.days.find(d => d.date === selDate);
-      if (!day) return;
-
-      if (day.stats && day.stats[activePollutant]) {
-        const s = day.stats[activePollutant];
-        statMin.innerText = Number(s.min).toFixed(1);
-        statMean.innerText = Number(s.mean).toFixed(1);
-        statMax.innerText = Number(s.max).toFixed(1);
-      } else if (day.pollutants && day.pollutants[activePollutant]) {
-        const p = day.pollutants[activePollutant];
-        statMin.innerText = Number(p.min).toFixed(1);
-        statMean.innerText = Number(p.mean).toFixed(1);
-        statMax.innerText = Number(p.max).toFixed(1);
-      }
-
-      if (day.points && Array.isArray(day.points)) {
-        day.points.forEach(p => {
-          const val = p[activePollutant];
-          if (val !== undefined && val !== null) {
-            const aqi = getAqiColor(val, activePollutant);
-            const circle = L.circleMarker([p.lat, p.lon], {
-              radius: 6,
-              fillColor: aqi.color,
-              fillOpacity: 0.85,
-              color: aqi.color,
-              weight: 1
-            });
-            circle.bindTooltip(`<b>${activePollutant.toUpperCase()}:</b> ${val} µg/m³<br>وضعیت: ${aqi.label}`);
-            markersLayer.addLayer(circle);
-          }
-        });
-      }
-    }
-
-    // بارگذاری مرز استان
-    fetch('fars.json?v=' + Date.now())
-      .then(r => r.json())
-      .then(geo => {
-        const farsBorderLayer = L.geoJSON(geo, {
-          style: {
-            color: '#1e293b',
-            weight: 2.5,
-            dashArray: '5, 5',
-            fillOpacity: 0
-          }
-        }).addTo(map);
-        map.fitBounds(farsBorderLayer.getBounds(), { padding: [20, 20] });
-      })
-      .catch(err => console.error("Error fars.json:", err));
-
-    fetch('data/air_quality_forecast.json?v=' + Date.now())
-      .then(r => r.json())
-      .then(data => {
-        forecastData = data;
-        dateSelect.innerHTML = '';
-        if (forecastData.days && forecastData.days.length > 0) {
-          forecastData.days.forEach(d => {
-            const opt = document.createElement('option');
-            opt.value = d.date;
-            opt.textContent = d.date;
-            dateSelect.appendChild(opt);
-          });
-          dateSelect.addEventListener('change', renderMap);
-        }
-        updateLegendTicks();
-        renderMap();
-      })
-      .catch(err => console.error("Error JSON:", err));
-  </script>
-</body>
-</html>
+if __name__ == "__main__":
+    process_cams_interpolated()
