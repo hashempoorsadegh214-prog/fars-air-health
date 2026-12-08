@@ -1,0 +1,152 @@
+{
+  "title": "CAMS Air Quality Forecast - Fars Province",
+  "source": "Copernicus Atmosphere Monitoring Service (CAMS) Global Atmospheric Composition Forecasts",
+  "dataset": "cams-global-atmospheric-composition-forecasts",
+  "product_type": "forecast",
+  "initialization_date": "2026-12-07",
+  "initialization_cycles_utc": [
+    "00:00",
+    "12:00"
+  ],
+  "generated_at_utc": "2026-12-08T00:43:05.387124+00:00",
+  "timezone_for_daily_grouping": "Asia/Tehran (UTC+03:30)",
+  "province": "Fars",
+  "boundary": "fars.json",
+  "native_resolution_degrees_approx": 0.4,
+  "concentration_unit": "µg/m³",
+  "daily_aggregation": "Mean of available hourly forecast fields grouped by Iran local calendar date. Later initialization cycle is preferred for overlapping valid times.",
+  "days": [
+    {
+      "date": "2026-12-07",
+      "pollutants": {
+        "pm25": {
+          "mean": 30.652,
+          "min": 5.243,
+          "max": 56.991,
+          "valid_hour_count": 21,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm25_2026-12-07.tif"
+        },
+        "pm10": {
+          "mean": 106.874,
+          "min": 15.348,
+          "max": 197.979,
+          "valid_hour_count": 21,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm10_2026-12-07.tif"
+        }
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "pollutants": {
+        "pm25": {
+          "mean": 25.225,
+          "min": 7.179,
+          "max": 51.896,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm25_2026-12-08.tif"
+        },
+        "pm10": {
+          "mean": 70.183,
+          "min": 18.479,
+          "max": 141.226,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm10_2026-12-08.tif"
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "pollutants": {
+        "pm25": {
+          "mean": 19.095,
+          "min": 3.632,
+          "max": 50.028,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm25_2026-12-09.tif"
+        },
+        "pm10": {
+          "mean": 54.486,
+          "min": 9.44,
+          "max": 125.963,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm10_2026-12-09.tif"
+        }
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "pollutants": {
+        "pm25": {
+          "mean": 21.768,
+          "min": 5.075,
+          "max": 78.795,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm25_2026-12-10.tif"
+        },
+        "pm10": {
+          "mean": 50.89,
+          "min": 10.644,
+          "max": 177.686,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm10_2026-12-10.tif"
+        }
+      }
+    },
+    {
+      "date": "2026-12-11",
+      "pollutants": {
+        "pm25": {
+          "mean": 18.405,
+          "min": 2.997,
+          "max": 55.12,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm25_2026-12-11.tif"
+        },
+        "pm10": {
+          "mean": 30.107,
+          "min": 5.258,
+          "max": 105.702,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm10_2026-12-11.tif"
+        }
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "pollutants": {
+        "pm25": {
+          "mean": 15.155,
+          "min": 3.244,
+          "max": 45.232,
+          "valid_hour_count": 16,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm25_2026-12-12.tif"
+        },
+        "pm10": {
+          "mean": 19.754,
+          "min": 3.839,
+          "max": 68.733,
+          "valid_hour_count": 16,
+          "unit": "µg/m³",
+          "geotiff": "rasters/pm10_2026-12-12.tif"
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "These are model forecasts, not ground-station observations.",
+    "The native CAMS grid is approximately 0.4 degrees (around 40 km); it does not support neighborhood-scale interpretation.",
+    "The first and last local dates may contain fewer than 24 hourly fields.",
+    "Resampling does not increase the native spatial resolution."
+  ]
+}

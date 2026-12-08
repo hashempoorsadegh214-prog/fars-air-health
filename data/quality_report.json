@@ -1,0 +1,158 @@
+{
+  "status": "success",
+  "dataset": "cams-global-atmospheric-composition-forecasts",
+  "initialization_date": "2026-12-07",
+  "cycles_utc": [
+    "00:00",
+    "12:00"
+  ],
+  "request_area_north_west_south_east": [
+    31.7,
+    50.3,
+    27.0,
+    55.7
+  ],
+  "boundary_file": "fars.json",
+  "boundary_mask_pixel_count": 96,
+  "units": "µg/m³",
+  "conversion": "kg/m³ × 1,000,000,000 = µg/m³",
+  "cycle_hourly_field_counts": {
+    "00:00": {
+      "pm25": 121,
+      "pm10": 121
+    },
+    "12:00": {
+      "pm25": 121,
+      "pm10": 121
+    }
+  },
+  "days": [
+    {
+      "date": "2026-12-07",
+      "pollutants": {
+        "pm25": {
+          "mean": 30.652,
+          "min": 5.243,
+          "max": 56.991,
+          "valid_hour_count": 21,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        },
+        "pm10": {
+          "mean": 106.874,
+          "min": 15.348,
+          "max": 197.979,
+          "valid_hour_count": 21,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        }
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "pollutants": {
+        "pm25": {
+          "mean": 25.225,
+          "min": 7.179,
+          "max": 51.896,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        },
+        "pm10": {
+          "mean": 70.183,
+          "min": 18.479,
+          "max": 141.226,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        }
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "pollutants": {
+        "pm25": {
+          "mean": 19.095,
+          "min": 3.632,
+          "max": 50.028,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        },
+        "pm10": {
+          "mean": 54.486,
+          "min": 9.44,
+          "max": 125.963,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        }
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "pollutants": {
+        "pm25": {
+          "mean": 21.768,
+          "min": 5.075,
+          "max": 78.795,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        },
+        "pm10": {
+          "mean": 50.89,
+          "min": 10.644,
+          "max": 177.686,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        }
+      }
+    },
+    {
+      "date": "2026-12-11",
+      "pollutants": {
+        "pm25": {
+          "mean": 18.405,
+          "min": 2.997,
+          "max": 55.12,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        },
+        "pm10": {
+          "mean": 30.107,
+          "min": 5.258,
+          "max": 105.702,
+          "valid_hour_count": 24,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        }
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "pollutants": {
+        "pm25": {
+          "mean": 15.155,
+          "min": 3.244,
+          "max": 45.232,
+          "valid_hour_count": 16,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        },
+        "pm10": {
+          "mean": 19.754,
+          "min": 3.839,
+          "max": 68.733,
+          "valid_hour_count": 16,
+          "unit": "µg/m³",
+          "valid_grid_cells": 96
+        }
+      }
+    }
+  ],
+  "generated_at_utc": "2026-12-08T00:43:05.387463+00:00"
+}
