@@ -5,14 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>سامانه پایش کیفیت هوای استان فارس (CAMS)</title>
   
-  <!-- استایل‌های Leaflet -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/misc/Farsi-Digits/font-face.css" rel="stylesheet" type="text/css" />
-
-  <!-- کتابخانه‌ها -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/georaster"></script>
-  <script src="https://unpkg.com/georaster-layer-for-leaflet"></script>
 
   <style>
     :root {
@@ -43,11 +38,10 @@
       z-index: 1;
     }
 
-    /* دکمه مخفی/ظاهر کردن منوی سمت راست */
     #sidebar-toggle {
       position: absolute;
       top: 20px;
-      right: 380px;
+      right: 375px;
       z-index: 1001;
       background: #ffffff;
       color: var(--text-main);
@@ -60,7 +54,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: all 0.3s ease;
+      transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       font-size: 20px;
     }
 
@@ -73,12 +67,11 @@
       right: 20px;
     }
 
-    /* منوی سمت راست */
     #sidebar {
       position: absolute;
       top: 20px;
       right: 20px;
-      width: 350px;
+      width: 340px;
       max-height: calc(100vh - 40px);
       background: var(--bg-panel);
       backdrop-filter: blur(10px);
@@ -93,7 +86,7 @@
     }
 
     #sidebar.hidden {
-      transform: translateX(390px);
+      transform: translateX(370px);
     }
 
     .sidebar-header {
@@ -103,23 +96,23 @@
     }
 
     .sidebar-header h1 {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       color: var(--text-main);
     }
 
     .sidebar-header p {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--text-muted);
       margin-top: 4px;
     }
 
     .sidebar-content {
-      padding: 18px 20px;
+      padding: 16px 20px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 15px;
+      gap: 14px;
     }
 
     .form-group {
@@ -129,7 +122,7 @@
     }
 
     .form-group label {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--text-main);
     }
@@ -155,11 +148,11 @@
 
     .tab-btn {
       flex: 1;
-      padding: 8px 0;
+      padding: 7px 0;
       border: none;
       background: transparent;
-      border-radius: 8px;
-      font-size: 13px;
+      border-radius: 7px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       color: var(--text-muted);
@@ -208,7 +201,7 @@
     }
 
     .legend-title {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
       margin-bottom: 8px;
       color: var(--text-main);
@@ -233,12 +226,13 @@
 
     .status-badge {
       font-size: 11px;
-      padding: 6px;
+      padding: 7px 10px;
       border-radius: 8px;
       background: #ecfdf5;
       color: #065f46;
       border: 1px solid #a7f3d0;
       text-align: center;
+      line-height: 1.6;
     }
 
     #loader {
@@ -259,18 +253,18 @@
 </head>
 <body>
 
-  <div id="loader">در حال بارگذاری رستر...</div>
+  <div id="loader">در حال به‌روزرسانی داده‌ها...</div>
   <button id="sidebar-toggle" title="مخفی / نمایش منو">☰</button>
 
   <aside id="sidebar">
     <div class="sidebar-header">
-      <h1>پیش‌بینی کیفیت هوای فارس</h1>
-      <p>بر اساس مدل CAMS کپرنیک (شبکه رستری)</p>
+      <h1>پیش‌بینی کیفیت هوای استان فارس</h1>
+      <p>بر اساس مدل CAMS کپرنیک اتحادیه اروپا</p>
     </div>
 
     <div class="sidebar-content">
       <div class="form-group">
-        <label>نوع شاخص آلاینده:</label>
+        <label>شاخص آلاینده:</label>
         <div class="pollutant-tabs">
           <button class="tab-btn active" data-pollutant="pm25">ذرات PM2.5</button>
           <button class="tab-btn" data-pollutant="pm10">ذرات PM10</button>
@@ -299,15 +293,15 @@
 
       <div class="legend-box">
         <div class="legend-title">
-          <span>طیف پیوسته غلظت</span>
+          <span>راهنمای رنگی غلظت</span>
           <span>µg/m³</span>
         </div>
         <div class="legend-bar"></div>
         <div class="legend-ticks" id="legend-ticks"></div>
       </div>
 
-      <div class="status-badge">
-        پایش داده‌های روزانه سامانه CAMS
+      <div class="status-badge" id="info-status">
+        تفکیک مکانی مدل CAMS تقریباً ۴۰ کیلومتر است.
       </div>
     </div>
   </aside>
@@ -315,7 +309,6 @@
   <div id="map"></div>
 
   <script>
-    // راه‌اندازی نقشه با تایل استاندارد OpenStreetMap (بدون نیاز به کلید و واترمارک)
     const map = L.map('map', {
       center: [29.3, 53.2],
       zoom: 7,
@@ -324,16 +317,16 @@
 
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
+    // تایل استاندارد و تمیز OpenStreetMap
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 18
     }).addTo(map);
 
     let forecastData = null;
-    let farsPolygonGeoJSON = null;
-    let currentRasterLayer = null;
     let farsBorderLayer = null;
     let activePollutant = 'pm25';
+    let markersLayer = L.layerGroup().addTo(map);
 
     const loader = document.getElementById('loader');
     const dateSelect = document.getElementById('date-select');
@@ -343,21 +336,19 @@
     const sidebar = document.getElementById('sidebar');
     const sidebarToggle = document.getElementById('sidebar-toggle');
 
-    // تاگل منوی راست
     sidebarToggle.addEventListener('click', () => {
       sidebar.classList.toggle('hidden');
       document.body.classList.toggle('sidebar-closed');
       setTimeout(() => { map.invalidateSize(); }, 300);
     });
 
-    // سوییچ آلاینده
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         e.target.classList.add('active');
         activePollutant = e.target.dataset.pollutant;
         updateLegendTicks();
-        renderCurrentForecast();
+        renderMap();
       });
     });
 
@@ -370,147 +361,60 @@
       }
     }
 
-    function interpolateColor(color1, color2, factor) {
-      const result = color1.slice();
-      for (let i = 0; i < 3; i++) {
-        result[i] = Math.round(result[i] + factor * (color2[i] - color1[i]));
-      }
-      return result;
-    }
-
-    function getRasterColor(val, pollutant) {
-      const palette = [
-        { val: 0.0,   c: [0, 228, 0] },
-        { val: (pollutant === 'pm25' ? 12.0 : 54.0),   c: [255, 255, 0] },
-        { val: (pollutant === 'pm25' ? 35.4 : 154.0),  c: [255, 126, 0] },
-        { val: (pollutant === 'pm25' ? 55.4 : 254.0),  c: [255, 0, 0] },
-        { val: (pollutant === 'pm25' ? 150.4 : 354.0), c: [143, 63, 151] },
-        { val: (pollutant === 'pm25' ? 250.4 : 424.0), c: [126, 0, 35] }
-      ];
-
-      if (val <= palette[0].val) return `rgba(${palette[0].c.join(',')}, 0.75)`;
-      if (val >= palette[palette.length - 1].val) {
-        return `rgba(${palette[palette.length - 1].c.join(',')}, 0.85)`;
-      }
-
-      for (let i = 0; i < palette.length - 1; i++) {
-        if (val >= palette[i].val && val <= palette[i + 1].val) {
-          const factor = (val - palette[i].val) / (palette[i + 1].val - palette[i].val);
-          const rgb = interpolateColor(palette[i].c, palette[i + 1].c, factor);
-          return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.75)`;
-        }
-      }
-      return null;
-    }
-
-    // بررسی و کشیدن رستر جدید
-    async function loadRasterLayer(tiffUrl, pollutant) {
-      loader.style.display = 'block';
-
-      try {
-        // جلوگیری از کش شدن فایل در مرورگر
-        const fetchUrl = tiffUrl + '?v=' + new Date().getTime();
-        const response = await fetch(fetchUrl);
-        if (!response.ok) throw new Error(`یافت نشد: ${fetchUrl}`);
-        
-        const arrayBuffer = await response.arrayBuffer();
-        const georaster = await parseGeoraster(arrayBuffer);
-
-        if (currentRasterLayer) {
-          map.removeLayer(currentRasterLayer);
-          currentRasterLayer = null;
-        }
-
-        currentRasterLayer = new GeoRasterLayer({
-          georaster: georaster,
-          opacity: 0.8,
-          pixelValuesToColorFn: values => {
-            const val = values[0];
-            if (val === undefined || val === null || isNaN(val) || val <= 0 || val > 1500) {
-              return null;
-            }
-            return getRasterColor(val, pollutant);
-          },
-          resolution: 256
-        });
-
-        currentRasterLayer.addTo(map);
-
-        if (farsBorderLayer) {
-          farsBorderLayer.bringToFront();
-        }
-      } catch (err) {
-        console.error("خطا در بارگذاری فایل رستر:", err);
-      } finally {
-        loader.style.display = 'none';
+    function getAqiColor(val, pollutant) {
+      if (pollutant === 'pm25') {
+        if (val <= 12.0) return { bg: '#00e400', label: 'پاک (Good)' };
+        if (val <= 35.4) return { bg: '#ffff00', label: 'قابل قبول (Moderate)' };
+        if (val <= 55.4) return { bg: '#ff7e00', label: 'ناسالم برای گروه‌های حساس' };
+        if (val <= 150.4) return { bg: '#ff0000', label: 'ناسالم (Unhealthy)' };
+        if (val <= 250.4) return { bg: '#8f3f97', label: 'بسیار ناسالم' };
+        return { bg: '#7e0023', label: 'خطرناک (Hazardous)' };
+      } else {
+        if (val <= 54.0) return { bg: '#00e400', label: 'پاک' };
+        if (val <= 154.0) return { bg: '#ffff00', label: 'قابل قبول' };
+        if (val <= 254.0) return { bg: '#ff7e00', label: 'ناسالم برای گروه‌های حساس' };
+        if (val <= 354.0) return { bg: '#ff0000', label: 'ناسالم' };
+        if (val <= 424.0) return { bg: '#8f3f97', label: 'بسیار ناسالم' };
+        return { bg: '#7e0023', label: 'خطرناک' };
       }
     }
 
-    function renderCurrentForecast() {
+    function renderMap() {
+      markersLayer.clearLayers();
       if (!forecastData || !forecastData.days) return;
 
-      const selectedDate = dateSelect.value;
-      const dayData = forecastData.days.find(d => d.date === selectedDate);
-      if (!dayData) return;
+      const selDate = dateSelect.value;
+      const day = forecastData.days.find(d => d.date === selDate);
+      if (!day) return;
 
-      const pData = dayData.pollutants[activePollutant];
-      if (!pData) return;
+      // ۱. اگر داده نقطه‌ای ذخیره شده باشد:
+      if (day.points && Array.isArray(day.points)) {
+        const vals = [];
+        day.points.forEach(p => {
+          const val = p[activePollutant];
+          if (val !== undefined && val !== null) {
+            vals.push(val);
+            const aqi = getAqiColor(val, activePollutant);
 
-      statMin.innerText = pData.min.toFixed(1);
-      statMean.innerText = pData.mean.toFixed(1);
-      statMax.innerText = pData.max.toFixed(1);
+            const circle = L.circleMarker([p.lat, p.lon], {
+              radius: 9,
+              fillColor: aqi.bg,
+              fillOpacity: 0.85,
+              color: '#ffffff',
+              weight: 1.5
+            });
 
-      // ساخت آدرس درست به پوشه data
-      let rasterPath = pData.geotiff;
-      if (!rasterPath.startsWith('data/') && !rasterPath.startsWith('./')) {
-        rasterPath = 'data/' + rasterPath;
-      }
-
-      loadRasterLayer(rasterPath, activePollutant);
-    }
-
-    dateSelect.addEventListener('change', renderCurrentForecast);
-
-    async function init() {
-      try {
-        // ۱. دریافت مرز استان فارس
-        const farsRes = await fetch('fars.json');
-        farsPolygonGeoJSON = await farsRes.json();
-
-        farsBorderLayer = L.geoJSON(farsPolygonGeoJSON, {
-          style: {
-            color: '#0f172a',
-            weight: 2,
-            dashArray: '5, 5',
-            fillColor: 'transparent',
-            fillOpacity: 0
+            circle.bindTooltip(`
+              <div style="font-family: Vazirmatn, sans-serif; direction: rtl; text-align: right; font-size: 12px; line-height: 1.5;">
+                <b>غلظت ${activePollutant.toUpperCase()}:</b> ${val} µg/m³<br>
+                <span style="color: #64748b;">وضعیت: ${aqi.label}</span>
+              </div>
+            `);
+            markersLayer.addLayer(circle);
           }
-        }).addTo(map);
-
-        map.fitBounds(farsBorderLayer.getBounds(), { padding: [20, 20] });
-
-        // ۲. دریافت جیسون پیش‌بینی
-        const forecastRes = await fetch('data/air_quality_forecast.json?v=' + new Date().getTime());
-        forecastData = await forecastRes.json();
-
-        // ۳. پر کردن سلکتور تاریخ
-        dateSelect.innerHTML = '';
-        forecastData.days.forEach(d => {
-          const opt = document.createElement('option');
-          opt.value = d.date;
-          opt.textContent = `${d.date} (${d.pollutants.pm25.valid_hour_count} ساعت)`;
-          dateSelect.appendChild(opt);
         });
 
-        updateLegendTicks();
-        renderCurrentForecast();
-
-      } catch (e) {
-        console.error("خطا در بارگذاری اولیه:", e);
-      }
-    }
-
-    init();
-  </script>
-</body>
-</html>
+        if (vals.length > 0) {
+          statMin.innerText = Math.min(...vals).toFixed(1);
+          statMax.innerText = Math.max(...vals).toFixed(1);
+          statMean.innerText = (vals.reduce((a, b) => a + b, 0) / vals.length).
