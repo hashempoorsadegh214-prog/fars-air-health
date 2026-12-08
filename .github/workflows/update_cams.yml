@@ -48,6 +48,7 @@ jobs:
 
       - name: Download and process CAMS data
         env:
+          ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
           REQUEST_DATE: ${{ github.event.inputs.request_date }}
         shell: bash
         run: |
