@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>سامانه پایش و پیش‌بینی کیفیت هوای استان فارس (CAMS)</title>
+  
+  <!-- کتابخانه نقشه Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- فونت Vazirmatn -->
+  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/misc/Farsi-Digits/font-face.css" rel="stylesheet" type="text/css" />
+
+  <style>
+    :root {
+      --bg-color: #f8fafc;
+      --card-bg: #ffffff;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0284c7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Vazirmatn FD', sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #0f172a;
+      color: white;
+      padding: 1.2rem 1.5rem;
+      border-bottom: 3px solid var(--primary);
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      margin-bottom: 0.3rem;
+    }
+
+    header p {
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+
+    .container {
+      max-width: 1300px;
+      margin: 1rem auto;
+      padding: 0 1rem;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 1.5rem;
+      width: 100%;
+      flex: 1;
+    }
+
+    @media (max-width: 900px) {
+      .container {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.2rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: #0f172a;
+    }
+
+    .control-group {
+      margin-bottom: 1rem;
+    }
+
+    .control-group label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 0.4rem;
+      font-weight: 600;
+    }
+
+    select, button {
+      width: 100%;
+      padding: 0.6rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      background: white;
+      color: var(--text-main);
+      outline: none;
+    }
+
+    select:focus {
+      border-color: var(--primary);
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 0.4rem 0.8rem;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-top: 0.5rem;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.6rem 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 0.9rem;
+    }
+
+    .stat-row:last-child {
+      border-bottom: none;
+    }
+
+    .stat-val {
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    #map-container {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      min-height: 520px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 520px;
+      z-index: 1;
+    }
+
+    .legend-box {
+      background: white;
+      padding: 0.8rem;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      border: 1px solid #cbd5e1;
+      line-height: 1.5;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.2rem;
+    }
+
+    .legend-color {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+    }
+
+    footer {
+      text-align: center;
+      padding: 1rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border);
+      background: white;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>سامانه پیش‌بینی کیفیت هوای استان فارس</h1>
+    <p>بر پایه خروجی مدل‌های جوی سامانه پایش اتمسفر کوپرنیکوس (CAMS) اتحادیه اروپا</p>
+  </header>
+
+  <div class="container">
+    <!-- ستون کنترل و گزارش -->
+    <div class="sidebar">
+      <div class="card">
+        <div class="card-title">تنظیمات پیش‌بینی</div>
+        
+        <div class="control-group">
+          <label for="pollutant-select">آلاینده مورد نظر:</label>
+          <select id="pollutant-select">
+            <option value="pm25">ذرات معلق PM2.5 (قطر کمتر از ۲.۵ میکرون)</option>
+            <option value="pm10">ذرات معلق PM10 (گرد و غبار)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="date-select">تاریخ پیش‌بینی:</label>
+          <select id="date-select">
+            <option>در حال بارگذاری داده‌ها...</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">وضعیت میانگین استان فارس</div>
+        <div id="stat-content">
+          <p style="color: var(--text-muted); font-size: 0.9rem;">در حال محاسبه وضعیت شاخص...</p>
+        </div>
+      </div>
+
+      <div class="card" style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.6;">
+        <div class="card-title" style="font-size: 0.9rem;">نکات علمی و اعتباری</div>
+        <p>• داده‌ها پیش‌بینی حاصل از مدل جهانی CAMS هستند و مشاهدات لحظه‌ای ایستگاه‌های زمینی محسوب نمی‌شوند.</p>
+        <p>• تفکیک‌پذیری مکانی مدل در حدود ۴۰ کیلومتر (~0.4°) است و برای مقیاس‌های منطقه‌ای و استانی کاربرد دارد.</p>
+      </div>
+    </div>
+
+    <!-- نقشه تعاملی -->
+    <div id="map-container">
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <footer>
+    توسعه‌یافته برای پایش تخصصی کیفیت هوای استان فارس | داده‌های پیش‌بینی به‌صورت خودکار هر روز به‌روز می‌شوند.
+  </footer>
+
+  <script>
+    // راه‌اندازی نقشه با مرکزیت شیراز و استان فارس
+    const map = L.map('map', {
+      center: [29.3, 53.0],
+      zoom: 7,
+      zoomControl: true
+    });
+
+    // لایه پس‌زمینه نقشه (OpenStreetMap خاکستری/ملایم)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 19
+    }).addTo(map);
+
+    let boundaryLayer = null;
+    let forecastData = null;
+
+    // توابع تبدیل غلظت به وضعیت شاخص سلامت
+    function getStatusPM25(val) {
+      if (val <= 12) return { text: "پاک (خوب)", color: "#22c55e", bg: "#dcfce7" };
+      if (val <= 35.4) return { text: "قابل قبول (سالم)", color: "#eab308", bg: "#fef9c3" };
+      if (val <= 55.4) return { text: "ناسالم برای گروه‌های حساس", color: "#f97316", bg: "#ffedd5" };
+      if (val <= 150.4) return { text: "ناسالم برای همه", color: "#ef4444", bg: "#fee2e2" };
+      return { text: "بسیار ناسالم / خطرناک", color: "#7e22ce", bg: "#f3e8ff" };
+    }
+
+    function getStatusPM10(val) {
+      if (val <= 54) return { text: "پاک (خوب)", color: "#22c55e", bg: "#dcfce7" };
+      if (val <= 154) return { text: "قابل قبول (سالم)", color: "#eab308", bg: "#fef9c3" };
+      if (val <= 254) return { text: "ناسالم برای گروه‌های حساس", color: "#f97316", bg: "#ffedd5" };
+      if (val <= 354) return { text: "ناسالم برای همه", color: "#ef4444", bg: "#fee2e2" };
+      return { text: "بسیار ناسالم / خطرناک", color: "#7e22ce", bg: "#f3e8ff" };
+    }
+
+    // بارگذاری مرز استان فارس از fars.json
+    fetch('fars.json')
+      .then(res => res.json())
+      .then(geo => {
+        boundaryLayer = L.geoJSON(geo, {
+          style: {
+            color: '#0284c7',
+            weight: 3,
+            fillColor: '#38bdf8',
+            fillOpacity: 0.15
+          }
+        }).addTo(map);
+        map.fitBounds(boundaryLayer.getBounds());
+      })
+      .catch(err => console.error("خطا در بارگذاری مرز فارس:", err));
+
+    // بارگذاری فایل پیش‌بینی CAMS
+    fetch('data/air_quality_forecast.json')
+      .then(res => res.json())
+      .then(data => {
+        forecastData = data;
+        initControls();
+      })
+      .catch(err => {
+        console.error("خطا در بارگذاری داده‌های هوا:", err);
+        document.getElementById('stat-content').innerHTML = `
+          <div style="color: #ef4444; font-size: 0.9rem;">
+            فایل پیش‌بینی یافت نشد. لطفاً مطمئن شوید گیت‌هاب اکشن حداقل یک بار با موفقیت اجرا شده است.
+          </div>
+        `;
+      });
+
+    function initControls() {
+      const dateSelect = document.getElementById('date-select');
+      dateSelect.innerHTML = '';
+
+      forecastData.days.forEach((day, index) => {
+        const opt = document.createElement('option');
+        opt.value = day.date;
+        opt.textContent = `تاریخ ${day.date} (ساعات معتبر: ${day.pollutants.pm25.valid_hour_count})`;
+        dateSelect.appendChild(opt);
+      });
+
+      dateSelect.addEventListener('change', updateDisplay);
+      document.getElementById('pollutant-select').addEventListener('change', updateDisplay);
+
+      updateDisplay();
+    }
+
+    function updateDisplay() {
+      if (!forecastData) return;
+
+      const selectedDate = document.getElementById('date-select').value;
+      const selectedPollutant = document.getElementById('pollutant-select').value;
+
+      const dayObj = forecastData.days.find(d => d.date === selectedDate);
+      if (!dayObj) return;
+
+      const pData = dayObj.pollutants[selectedPollutant];
+      const status = (selectedPollutant === 'pm25') ? getStatusPM25(pData.mean) : getStatusPM10(pData.mean);
+
+      // به‌روزرسانی کارت آمار
+      const statDiv = document.getElementById('stat-content');
+      statDiv.innerHTML = `
+        <div style="text-align: center; margin-bottom: 1rem;">
+          <div style="font-size: 2.1rem; font-weight: 800; color: ${status.color};">
+            ${pData.mean.toFixed(1)} <span style="font-size: 0.9rem; font-weight: 400; color: #64748b;">${pData.unit}</span>
+          </div>
+          <span class="status-badge" style="background-color: ${status.bg}; color: ${status.color};">
+            ${status.text}
+          </span>
+        </div>
+
+        <div class="stat-row">
+          <span style="color: var(--text-muted);">کمترین غلظت پهنه‌ای:</span>
+          <span class="stat-val">${pData.min.toFixed(1)} ${pData.unit}</span>
+        </div>
+        <div class="stat-row">
+          <span style="color: var(--text-muted);">بیشترین غلظت پهنه‌ای:</span>
+          <span class="stat-val">${pData.max.toFixed(1)} ${pData.unit}</span>
+        </div>
+        <div class="stat-row">
+          <span style="color: var(--text-muted);">تعداد فریم‌های زمانی روز:</span>
+          <span class="stat-val">${pData.valid_hour_count} ساعت</span>
+        </div>
+      `;
+
+      // تغییر پویای رنگ حاشیه نقشه متناسب با وضعیت روز
+      if (boundaryLayer) {
+        boundaryLayer.setStyle({
+          fillColor: status.color,
+          fillOpacity: 0.22,
+          color: status.color,
+          weight: 3
+        });
+      }
+    }
+
+    // اضافه کردن راهنمای شاخص به گوشه نقشه
+    const legend = L.control({ position: 'bottomleft' });
+    legend.onAdd = function() {
+      const div = L.DomUtil.create('div', 'legend-box');
+      div.innerHTML = `
+        <div style="font-weight: 700; margin-bottom: 0.4rem;">راهنمای وضعیت سلامت:</div>
+        <div class="legend-item"><span class="legend-color" style="background: #22c55e;"></span> پاک / خوب</div>
+        <div class="legend-item"><span class="legend-color" style="background: #eab308;"></span> قابل قبول (سالم)</div>
+        <div class="legend-item"><span class="legend-color" style="background: #f97316;"></span> ناسالم گروه‌های حساس</div>
+        <div class="legend-item"><span class="legend-color" style="background: #ef4444;"></span> ناسالم برای همه</div>
+        <div class="legend-item"><span class="legend-color" style="background: #7e22ce;"></span> بسیار ناسالم / خطرناک</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+  </script>
+</body>
+</html>
