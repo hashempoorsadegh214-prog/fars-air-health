@@ -4,69 +4,17 @@ import json
 import numpy as np
 import xarray as xr
 from shapely.geometry import shape, Point
-from scipy.interpolate import griddata
 from datetime import datetime, timezone, timedelta
+from scipy.interpolate import griddata
 
 TEHRAN_TZ = timezone(timedelta(hours=3, minutes=30))
 
 def get_fars_polygon(geojson_path="fars.json"):
-    """خواندن پلی‌گون مرز استان فارس از فایل GeoJSON"""
     with open(geojson_path, "r", encoding="utf-8") as f:
         geo = json.load(f)
     if "features" in geo:
         return shape(geo["features"][0]["geometry"])
-    elif "geometry" in geo:
-        return shape(geo["geometry"])
     return shape(geo)
-
-def interpolate_field(lats_raw, lons_raw, values_raw, fars_poly, res_deg=0.08):
-    """
-    درون‌یابی نرم مقادیر خام روی شبکه منظم و سپس ماسک کردن دقیق داخل مرز استان
-    """
-    # محدوده جغرافیایی استان فارس با اندکی حاشیه
-    min_lon, min_lat, max_lon, max_lat = fars_poly.bounds
-    
-    grid_lat, grid_lon = np.mgrid[
-        min_lat:max_lat:complex(0, int((max_lat - min_lat) / res_deg)),
-        min_lon:max_lon:complex(0, int((max_lon - min_lon) / res_deg))
-    ]
-    
-    points_coords = np.column_stack((lats_raw, lons_raw))
-    
-    # درون‌یابی دوخطی / پیوسته
-    interpolated = griddata(
-        points_coords,
-        values_raw,
-        (grid_lat, grid_lon),
-        method='linear'
-    )
-    
-    # پر کردن گوشه‌های مرزی که خطی جواب نمی‌دهد با نزدیک‌ترین مقدار
-    interpolated_nearest = griddata(
-        points_coords,
-        values_raw,
-        (grid_lat, grid_lon),
-        method='nearest'
-    )
-    nan_mask = np.isnan(interpolated)
-    interpolated[nan_mask] = interpolated_nearest[nan_mask]
-    
-    # غربال‌گری: فقط نقاطی که ۱۰۰٪ داخل مرز استان فارس هستند نگه داشته می‌شوند
-    masked_points = []
-    flat_lat = grid_lat.flatten()
-    flat_lon = grid_lon.flatten()
-    flat_val = interpolated.flatten()
-    
-    for lat, lon, val in zip(flat_lat, flat_lon, flat_val):
-        pt = Point(lon, lat)
-        if fars_poly.contains(pt) and not np.isnan(val):
-            masked_points.append({
-                "lat": round(float(lat), 3),
-                "lon": round(float(lon), 3),
-                "val": round(float(val), 1)
-            })
-            
-    return masked_points
 
 def process_cams_interpolated():
     nc_files = glob.glob("data/*.nc")
@@ -76,23 +24,43 @@ def process_cams_interpolated():
 
     latest_nc = max(nc_files, key=os.path.getctime)
     print(f"[CAMS] پردازش فایل: {latest_nc}")
-
     ds = xr.open_dataset(latest_nc)
-    fars_poly = get_fars_polygon("fars.json")
 
-    # شناسایی متغیرهای آلاینده
+    fars_poly = get_fars_polygon("fars.json")
+    min_lon, min_lat, max_lon, max_lat = fars_poly.bounds
+
+    # متغیرهای آلاینده
     pm25_var = "pm2p5" if "pm2p5" in ds else ("particulate_matter_2.5um" if "particulate_matter_2.5um" in ds else None)
     pm10_var = "pm10" if "pm10" in ds else ("particulate_matter_10um" if "particulate_matter_10um" in ds else None)
 
-    lats = ds["latitude"].values
-    lons = ds["longitude"].values
+    # ایجاد شبکه ریز درون‌یابی (گام ~ ۱۰ کیلومتر)
+    step = 0.1
+    grid_lat = np.arange(min_lat - 0.1, max_lat + 0.1, step)
+    grid_lon = np.arange(min_lon - 0.1, max_lon + 0.1, step)
+    grid_x, grid_y = np.meshgrid(grid_lon, grid_lat)
 
-    # ایجاد شبکه نقاط اولیه CAMS برای تغذیه به درون‌یاب
-    mesh_lon, mesh_lat = np.meshgrid(lons, lats)
-    raw_lats = mesh_lat.flatten()
-    raw_lons = mesh_lon.flatten()
+    # استخراج نقاط خام CAMS
+    raw_lats = ds["latitude"].values
+    raw_lons = ds["longitude"].values
+    raw_x, raw_y = np.meshgrid(raw_lons, raw_lats)
+    cams_points = np.column_stack((raw_x.ravel(), raw_y.ravel()))
 
-    # تبدیل زمان به تقویم روزانه ایران
+    # فیلتر ماسک استان فارس برای نقاط هدف
+    fars_targets = []
+    fars_coords = []
+    for y_idx in range(len(grid_lat)):
+        for x_idx in range(len(grid_lon)):
+            lon_val = float(grid_x[y_idx, x_idx])
+            lat_val = float(grid_y[y_idx, x_idx])
+            pt = Point(lon_val, lat_val)
+            if fars_poly.contains(pt):
+                fars_targets.append((lat_val, lon_val))
+                fars_coords.append((lon_val, lat_val))
+
+    target_points = np.array(fars_coords)
+    print(f"[CAMS] تعداد {len(target_points)} نقطه درون‌یابی‌شده داخل مرز استان فارس محاسبه خواهد شد.")
+
+    # دسته‌بندی زمانی
     times = ds["valid_time"].values if "valid_time" in ds else ds["time"].values
     day_indices = {}
     for idx, t in enumerate(times):
@@ -104,41 +72,49 @@ def process_cams_interpolated():
         day_indices[day_str].append(idx)
 
     output = {
-        "title": "CAMS Interpolated Air Quality - Fars Province",
+        "title": "CAMS Air Quality Interpolated - Fars Province",
         "initialization_date": datetime.now(TEHRAN_TZ).strftime("%Y-%m-%d %H:%M"),
-        "method": "Linear-Spatial-Interpolation Masked by Fars Boundary",
+        "resolution_deg": step,
         "days": []
     }
 
-    time_dim = "valid_time" if "valid_time" in ds else "time"
-
     for day_str, time_idxs in day_indices.items():
-        print(f"[CAMS] درون‌یابی و ماسک برای روز: {day_str}")
-        
-        # محاسبه میانگین ۲۴ ساعته PM2.5 خام
-        pm25_raw_slice = ds[pm25_var].isel({time_dim: time_idxs}).mean(dim=time_dim).values
-        if np.nanmean(pm25_raw_slice) < 0.001:
-            pm25_raw_slice = pm25_raw_slice * 1e9
-        pm25_raw_flat = pm25_raw_slice.flatten()
+        # استخراج و میانگین‌گیری زمانی مقادیر CAMS
+        if "valid_time" in ds:
+            sub_25 = ds[pm25_var].isel(valid_time=time_idxs).mean(dim="valid_time").values
+            sub_10 = ds[pm10_var].isel(valid_time=time_idxs).mean(dim="valid_time").values
+        else:
+            sub_25 = ds[pm25_var].isel(time=time_idxs).mean(dim="time").values
+            sub_10 = ds[pm10_var].isel(time=time_idxs).mean(dim="time").values
 
-        # محاسبه میانگین ۲۴ ساعته PM10 خام
-        pm10_raw_slice = ds[pm10_var].isel({time_dim: time_idxs}).mean(dim=time_dim).values
-        if np.nanmean(pm10_raw_slice) < 0.001:
-            pm10_raw_slice = pm10_raw_slice * 1e9
-        pm10_raw_flat = pm10_raw_slice.flatten()
+        # تبدیل به میکروگرم بر مترمکعب در صورت نیاز
+        if np.nanmean(sub_25) < 0.001:
+            sub_25 = sub_25 * 1e9
+        if np.nanmean(sub_10) < 0.001:
+            sub_10 = sub_10 * 1e9
 
-        # اعمال درون‌یابی پیوسته و فیلتر مرزی
-        interp_pm25 = interpolate_field(raw_lats, raw_lons, pm25_raw_flat, fars_poly, res_deg=0.08)
-        interp_pm10 = interpolate_field(raw_lats, raw_lons, pm10_raw_flat, fars_poly, res_deg=0.08)
+        # درون‌یابی با SciPy
+        val_25_raw = sub_25.ravel()
+        val_10_raw = sub_10.ravel()
 
-        # ادغام نتایج دو شاخص
+        # درون‌یابی دو مرحله‌ای (linear سپس nearest برای حاشیه‌ها)
+        interp_25 = griddata(cams_points, val_25_raw, target_points, method="linear")
+        mask_nan_25 = np.isnan(interp_25)
+        if np.any(mask_nan_25):
+            interp_25[mask_nan_25] = griddata(cams_points, val_25_raw, target_points[mask_nan_25], method="nearest")
+
+        interp_10 = griddata(cams_points, val_10_raw, target_points, method="linear")
+        mask_nan_10 = np.isnan(interp_10)
+        if np.any(mask_nan_10):
+            interp_10[mask_nan_10] = griddata(cams_points, val_10_raw, target_points[mask_nan_10], method="nearest")
+
         day_points = []
-        for p25, p10 in zip(interp_pm25, interp_pm10):
+        for (lat_val, lon_val), v25, v10 in zip(fars_targets, interp_25, interp_10):
             day_points.append({
-                "lat": p25["lat"],
-                "lon": p25["lon"],
-                "pm25": p25["val"],
-                "pm10": p10["val"]
+                "lat": round(lat_val, 3),
+                "lon": round(lon_val, 3),
+                "pm25": round(float(v25), 1),
+                "pm10": round(float(v10), 1)
             })
 
         all_pm25 = [p["pm25"] for p in day_points]
@@ -147,8 +123,16 @@ def process_cams_interpolated():
         output["days"].append({
             "date": day_str,
             "stats": {
-                "pm25": {"min": min(all_pm25), "max": max(all_pm25), "mean": round(float(np.mean(all_pm25)), 1)},
-                "pm10": {"min": min(all_pm10), "max": max(all_pm10), "mean": round(float(np.mean(all_pm10)), 1)}
+                "pm25": {
+                    "min": round(float(np.min(all_pm25)), 1),
+                    "mean": round(float(np.mean(all_pm25)), 1),
+                    "max": round(float(np.max(all_pm25)), 1)
+                },
+                "pm10": {
+                    "min": round(float(np.min(all_pm10)), 1),
+                    "mean": round(float(np.mean(all_pm10)), 1),
+                    "max": round(float(np.max(all_pm10)), 1)
+                }
             },
             "points": day_points
         })
@@ -156,9 +140,8 @@ def process_cams_interpolated():
     os.makedirs("data", exist_ok=True)
     out_file = "data/air_quality_forecast.json"
     with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
-
-    print(f"[CAMS] داده‌های درون‌یابی‌شده داخل مرز استان ذخیره شدند: {out_file}")
+        json.dump(output, f, ensure_ascii=False)
+    print(f"[CAMS] ذخیره‌سازی داده‌های درون‌یابی‌شده با موفقیت انجام شد: {out_file}")
 
 if __name__ == "__main__":
     process_cams_interpolated()
