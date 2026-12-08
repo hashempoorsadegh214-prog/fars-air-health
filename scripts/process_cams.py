@@ -1,145 +1,110 @@
 import os
-import glob
 import json
 import numpy as np
 import xarray as xr
 from shapely.geometry import shape, Point
-from datetime import datetime, timezone, timedelta
 from scipy.interpolate import griddata
 
-TEHRAN_TZ = timezone(timedelta(hours=3, minutes=30))
+RAW_DIR = "raw"
+OUTPUT_FILE = "data/air_quality_forecast.json"
+FARS_GEOJSON = "fars.json"
 
-def get_fars_polygon(geojson_path="fars.json"):
-    with open(geojson_path, "r", encoding="utf-8") as f:
-        geo = json.load(f)
-    if "features" in geo:
-        return shape(geo["features"][0]["geometry"])
-    return shape(geo)
+GRID_STEP = 0.08  # شبکه ریز و متراکم (حدود ۸ تا ۹ کیلومتر)
 
-def process_cams_interpolated():
-    nc_files = glob.glob("data/*.nc")
-    if not nc_files:
-        print("[ERROR] هیچ فایل netCDF در فولدر data یافت نشد.")
+def get_fars_polygon():
+    with open(FARS_GEOJSON, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+    geom = data['features'][0]['geometry']
+    return shape(geom)
+
+def process_data():
+    poly = get_fars_polygon()
+    minx, miny, maxx, maxy = poly.bounds
+
+    grid_lons = np.arange(minx - 0.2, maxx + 0.2, GRID_STEP)
+    grid_lats = np.arange(miny - 0.2, maxy + 0.2, GRID_STEP)
+    grid_lon_mesh, grid_lat_mesh = np.meshgrid(grid_lons, grid_lats)
+
+    # فیلتر فقط نقاط داخل مرز فارس
+    valid_mask = []
+    fars_lons = []
+    fars_lats = []
+    for lon, lat in zip(grid_lon_mesh.ravel(), grid_lat_mesh.ravel()):
+        if poly.contains(Point(lon, lat)):
+            valid_mask.append(True)
+            fars_lons.append(round(float(lon), 4))
+            fars_lats.append(round(float(lat), 4))
+        else:
+            valid_mask.append(False)
+    valid_mask = np.array(valid_mask)
+
+    days_data = []
+
+    files = sorted([f for f in os.listdir(RAW_DIR) if f.endswith('.nc')])
+    if not files:
+        print("No NetCDF files found in raw/")
         return
 
-    latest_nc = max(nc_files, key=os.path.getctime)
-    print(f"[CAMS] پردازش فایل: {latest_nc}")
-    ds = xr.open_dataset(latest_nc)
+    for nc_file in files:
+        date_str = nc_file.replace("cams_", "").replace(".nc", "")
+        ds = xr.open_dataset(os.path.join(RAW_DIR, nc_file))
 
-    fars_poly = get_fars_polygon("fars.json")
-    min_lon, min_lat, max_lon, max_lat = fars_poly.bounds
+        # استخراج و تبدیل واحد به میکروگرم بر مترمکعب (kg/m3 to ug/m3: ضرب در 1e9)
+        pm25_raw = ds['pm2p5'].values * 1e9
+        pm10_raw = ds['pm10'].values * 1e9
 
-    # شناسایی نام متغیرهای آلاینده در فایل
-    pm25_var = "pm2p5" if "pm2p5" in ds else ("particulate_matter_2.5um" if "particulate_matter_2.5um" in ds else None)
-    pm10_var = "pm10" if "pm10" in ds else ("particulate_matter_10um" if "particulate_matter_10um" in ds else None)
+        lats_raw = ds['latitude'].values
+        lons_raw = ds['longitude'].values
+        raw_lon_mesh, raw_lat_mesh = np.meshgrid(lons_raw, lats_raw)
+        raw_pts = np.column_stack([raw_lon_mesh.ravel(), raw_lat_mesh.ravel()])
 
-    # ایجاد شبکه منظم درون‌یابی با فواصل حدود ۸ تا ۱۰ کیلومتر
-    step = 0.08
-    grid_lat = np.arange(min_lat - 0.08, max_lat + 0.08, step)
-    grid_lon = np.arange(min_lon - 0.08, max_lon + 0.08, step)
-    grid_x, grid_y = np.meshgrid(grid_lon, grid_lat)
+        pm25_interp = griddata(raw_pts, pm25_raw.ravel(), (grid_lon_mesh, grid_lat_mesh), method='cubic')
+        pm10_interp = griddata(raw_pts, pm10_raw.ravel(), (grid_lon_mesh, grid_lat_mesh), method='cubic')
 
-    # نقاط داده خام CAMS
-    raw_lats = ds["latitude"].values
-    raw_lons = ds["longitude"].values
-    raw_x, raw_y = np.meshgrid(raw_lons, raw_lats)
-    cams_points = np.column_stack((raw_x.ravel(), raw_y.ravel()))
+        # پر کردن لبه‌ها با nearest
+        nan_m25 = np.isnan(pm25_interp)
+        if np.any(nan_m25):
+            pm25_near = griddata(raw_pts, pm25_raw.ravel(), (grid_lon_mesh, grid_lat_mesh), method='nearest')
+            pm25_interp[nan_m25] = pm25_near[nan_m25]
 
-    # فیلتر کردن دقیق مختصات به محدوده استان فارس
-    fars_targets = []
-    fars_coords = []
-    for y_idx in range(len(grid_lat)):
-        for x_idx in range(len(grid_lon)):
-            lon_val = float(grid_x[y_idx, x_idx])
-            lat_val = float(grid_y[y_idx, x_idx])
-            pt = Point(lon_val, lat_val)
-            if fars_poly.contains(pt):
-                fars_targets.append((lat_val, lon_val))
-                fars_coords.append((lon_val, lat_val))
+        nan_m10 = np.isnan(pm10_interp)
+        if np.any(nan_m10):
+            pm10_near = griddata(raw_pts, pm10_raw.ravel(), (grid_lon_mesh, grid_lat_mesh), method='nearest')
+            pm10_interp[nan_m10] = pm10_near[nan_m10]
 
-    target_points = np.array(fars_coords)
-    print(f"[CAMS] تعداد {len(target_points)} نقطه درون مرز استان فارس محاسبه خواهد شد.")
+        fars_pm25 = np.maximum(0, pm25_interp.ravel()[valid_mask])
+        fars_pm10 = np.maximum(0, pm10_interp.ravel()[valid_mask])
 
-    # دسته‌بندی زمانی به افق‌های روزانه به وقت ایران
-    times = ds["valid_time"].values if "valid_time" in ds else ds["time"].values
-    day_indices = {}
-    for idx, t in enumerate(times):
-        dt_utc = datetime.fromtimestamp(t.astype('datetime64[s]').astype(int), tz=timezone.utc)
-        dt_tehran = dt_utc.astimezone(TEHRAN_TZ)
-        day_str = dt_tehran.strftime("%Y-%m-%d")
-        if day_str not in day_indices:
-            day_indices[day_str] = []
-        day_indices[day_str].append(idx)
-
-    output = {
-        "title": "CAMS Air Quality Interpolated - Fars Province",
-        "initialization_date": datetime.now(TEHRAN_TZ).strftime("%Y-%m-%d %H:%M"),
-        "resolution_deg": step,
-        "days": []
-    }
-
-    for day_str, time_idxs in day_indices.items():
-        if "valid_time" in ds:
-            sub_25 = ds[pm25_var].isel(valid_time=time_idxs).mean(dim="valid_time").values
-            sub_10 = ds[pm10_var].isel(valid_time=time_idxs).mean(dim="valid_time").values
-        else:
-            sub_25 = ds[pm25_var].isel(time=time_idxs).mean(dim="time").values
-            sub_10 = ds[pm10_var].isel(time=time_idxs).mean(dim="time").values
-
-        # تبدیل واحد به میکروگرم بر مترمکعب
-        if np.nanmean(sub_25) < 0.001:
-            sub_25 = sub_25 * 1e9
-        if np.nanmean(sub_10) < 0.001:
-            sub_10 = sub_10 * 1e9
-
-        val_25_raw = sub_25.ravel()
-        val_10_raw = sub_10.ravel()
-
-        # درون‌یابی دو مرحله‌ای پیوسته
-        interp_25 = griddata(cams_points, val_25_raw, target_points, method="linear")
-        mask_nan_25 = np.isnan(interp_25)
-        if np.any(mask_nan_25):
-            interp_25[mask_nan_25] = griddata(cams_points, val_25_raw, target_points[mask_nan_25], method="nearest")
-
-        interp_10 = griddata(cams_points, val_10_raw, target_points, method="linear")
-        mask_nan_10 = np.isnan(interp_10)
-        if np.any(mask_nan_10):
-            interp_10[mask_nan_10] = griddata(cams_points, val_10_raw, target_points[mask_nan_10], method="nearest")
-
-        day_points = []
-        for (lat_val, lon_val), v25, v10 in zip(fars_targets, interp_25, interp_10):
-            day_points.append({
-                "lat": round(lat_val, 3),
-                "lon": round(lon_val, 3),
-                "pm25": round(float(v25), 1),
-                "pm10": round(float(v10), 1)
+        points = []
+        for lon, lat, p25, p10 in zip(fars_lons, fars_lats, fars_pm25, fars_pm10):
+            points.append({
+                "lat": lat,
+                "lon": lon,
+                "pm25": round(float(p25), 1),
+                "pm10": round(float(p10), 1)
             })
 
-        all_pm25 = [p["pm25"] for p in day_points]
-        all_pm10 = [p["pm10"] for p in day_points]
-
-        output["days"].append({
-            "date": day_str,
+        days_data.append({
+            "date": date_str,
             "stats": {
                 "pm25": {
-                    "min": round(float(np.min(all_pm25)), 1),
-                    "mean": round(float(np.mean(all_pm25)), 1),
-                    "max": round(float(np.max(all_pm25)), 1)
+                    "min": round(float(np.min(fars_pm25)), 1),
+                    "mean": round(float(np.mean(fars_pm25)), 1),
+                    "max": round(float(np.max(fars_pm25)), 1)
                 },
                 "pm10": {
-                    "min": round(float(np.min(all_pm10)), 1),
-                    "mean": round(float(np.mean(all_pm10)), 1),
-                    "max": round(float(np.max(all_pm10)), 1)
+                    "min": round(float(np.min(fars_pm10)), 1),
+                    "mean": round(float(np.mean(fars_pm10)), 1),
+                    "max": round(float(np.max(fars_pm10)), 1)
                 }
             },
-            "points": day_points
+            "points": points
         })
 
-    os.makedirs("data", exist_ok=True)
-    out_file = "data/air_quality_forecast.json"
-    with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False)
-    print(f"[CAMS] داده‌های درون‌یابی‌شده در {out_file} ذخیره شدند.")
+    os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
+    with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
+        json.dump({"days": days_data}, f, ensure_ascii=False)
+    print("Forecast data generated successfully with dense grid inside Fars.")
 
 if __name__ == "__main__":
-    process_cams_interpolated()
+    process_data()
