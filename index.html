@@ -4,96 +4,92 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>سامانه پایش کیفیت هوای استان فارس (CAMS)</title>
-  
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <!-- Vazirmatn Font -->
-  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/misc/Farsi-Digits/font-face.css" rel="stylesheet" type="text/css" />
 
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <!-- GeoRaster & GeoRasterLayer for Leaflet -->
-  <script src="https://unpkg.com/georaster"></script>
-  <script src="https://unpkg.com/georaster-layer-for-leaflet"></script>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  >
+  <link
+    href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/misc/Farsi-Digits/font-face.css"
+    rel="stylesheet"
+    type="text/css"
+  >
 
   <style>
     :root {
       --primary: #2563eb;
-      --primary-dark: #1d4ed8;
-      --bg-panel: rgba(255, 255, 255, 0.95);
       --text-main: #0f172a;
       --text-muted: #64748b;
       --border-color: #e2e8f0;
+      --panel-bg: rgba(255, 255, 255, 0.96);
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: 'Vazirmatn', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: "Vazirmatn", Tahoma, sans-serif;
     }
 
-    html, body {
+    html,
+    body {
       width: 100%;
-      height: 100vh;
+      height: 100%;
       overflow: hidden;
       background: #f8fafc;
     }
 
     #map {
-      width: 100%;
-      height: 100%;
+      position: absolute;
+      inset: 0;
       z-index: 1;
     }
 
-    /* دکمه باز/بسته کردن منو */
+    #sidebar {
+      position: absolute;
+      z-index: 1000;
+      top: 20px;
+      right: 20px;
+      width: 350px;
+      max-height: calc(100vh - 40px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      background: var(--panel-bg);
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.15);
+      backdrop-filter: blur(10px);
+      transition: transform 0.3s ease;
+    }
+
+    #sidebar.hidden {
+      transform: translateX(calc(100% + 24px));
+    }
+
     #sidebar-toggle {
       position: absolute;
+      z-index: 1001;
       top: 20px;
       right: 380px;
-      z-index: 1001;
-      background: #ffffff;
-      color: var(--text-main);
-      border: 1px solid var(--border-color);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-      width: 42px;
-      height: 42px;
-      border-radius: 10px;
+      width: 44px;
+      height: 44px;
       display: flex;
       align-items: center;
       justify-content: center;
+      border: 1px solid var(--border-color);
+      border-radius: 11px;
+      background: #fff;
+      color: var(--text-main);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
       cursor: pointer;
-      transition: all 0.3s ease;
-      font-size: 20px;
+      font-size: 21px;
+      transition: right 0.3s ease, background 0.2s ease;
     }
 
     #sidebar-toggle:hover {
       background: #f1f5f9;
       color: var(--primary);
-    }
-
-    /* سایدبار سمت راست */
-    #sidebar {
-      position: absolute;
-      top: 20px;
-      right: 20px;
-      width: 350px;
-      max-height: calc(100vh - 40px);
-      background: var(--bg-panel);
-      backdrop-filter: blur(10px);
-      z-index: 1000;
-      border-radius: 16px;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
-      border: 1px solid var(--border-color);
-      display: flex;
-      flex-direction: column;
-      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      overflow: hidden;
-    }
-
-    /* حالت مخفی سایدبار */
-    #sidebar.hidden {
-      transform: translateX(390px);
     }
 
     body.sidebar-closed #sidebar-toggle {
@@ -103,195 +99,248 @@
     .sidebar-header {
       padding: 18px 20px;
       border-bottom: 1px solid var(--border-color);
-      background: #ffffff;
+      background: #fff;
     }
 
     .sidebar-header h1 {
+      color: var(--text-main);
       font-size: 16px;
       font-weight: 700;
-      color: var(--text-main);
-      display: flex;
-      align-items: center;
-      gap: 8px;
     }
 
     .sidebar-header p {
-      font-size: 12px;
+      margin-top: 5px;
       color: var(--text-muted);
-      margin-top: 4px;
+      font-size: 12px;
     }
 
     .sidebar-content {
-      padding: 20px;
-      overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 16px;
+      overflow-y: auto;
+      padding: 20px;
     }
 
     .form-group {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 7px;
     }
 
     .form-group label {
+      color: var(--text-main);
       font-size: 13px;
       font-weight: 600;
-      color: var(--text-main);
+    }
+
+    .pollutant-tabs {
+      display: flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 10px;
+      background: #e2e8f0;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 9px 6px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
     }
 
     select {
       width: 100%;
       padding: 10px 12px;
-      border-radius: 8px;
       border: 1px solid var(--border-color);
-      background: #ffffff;
-      font-size: 13px;
-      color: var(--text-main);
+      border-radius: 9px;
       outline: none;
-      transition: border-color 0.2s;
+      background: #fff;
+      color: var(--text-main);
+      font-size: 13px;
     }
 
     select:focus {
       border-color: var(--primary);
     }
 
-    .pollutant-tabs {
-      display: flex;
-      gap: 8px;
-      background: #e2e8f0;
-      padding: 4px;
-      border-radius: 10px;
-    }
-
-    .tab-btn {
-      flex: 1;
-      padding: 8px 0;
-      border: none;
-      background: transparent;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      color: var(--text-muted);
-      transition: all 0.2s;
-    }
-
-    .tab-btn.active {
-      background: #ffffff;
-      color: var(--primary);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-    }
-
-    /* کارت آمار */
     .stat-card {
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      padding: 14px;
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
+      padding: 14px 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      background: #fff;
       text-align: center;
     }
 
     .stat-item {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 3px;
     }
 
     .stat-label {
-      font-size: 11px;
       color: var(--text-muted);
+      font-size: 11px;
     }
 
     .stat-val {
+      color: var(--text-main);
       font-size: 15px;
       font-weight: 700;
-      color: var(--text-main);
     }
 
-    /* لژاند گرادیان */
     .legend-box {
-      background: #ffffff;
+      padding: 12px;
       border: 1px solid var(--border-color);
       border-radius: 12px;
-      padding: 12px;
+      background: #fff;
     }
 
     .legend-title {
-      font-size: 12px;
-      font-weight: 600;
-      margin-bottom: 8px;
-      color: var(--text-main);
       display: flex;
       justify-content: space-between;
+      margin-bottom: 9px;
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
     }
 
     .legend-bar {
-      height: 12px;
-      border-radius: 6px;
-      background: linear-gradient(to left, #7e0023, #8f3f97, #ff0000, #ff7e00, #ffff00, #00e400);
-      margin-bottom: 6px;
+      height: 13px;
+      margin-bottom: 7px;
+      border-radius: 8px;
+      background: linear-gradient(
+        to left,
+        #7e0023 0%,
+        #8f3f97 25%,
+        #ff0000 48%,
+        #ff7e00 68%,
+        #ffff00 84%,
+        #00e400 100%
+      );
     }
 
     .legend-ticks {
       display: flex;
       justify-content: space-between;
-      font-size: 10px;
-      color: var(--text-muted);
       direction: ltr;
+      color: var(--text-muted);
+      font-size: 10px;
     }
 
-    .status-badge {
-      font-size: 11px;
-      padding: 4px 8px;
-      border-radius: 6px;
+    #info-status {
+      padding: 8px;
+      border: 1px solid #a7f3d0;
+      border-radius: 8px;
       background: #ecfdf5;
       color: #065f46;
-      border: 1px solid #a7f3d0;
       text-align: center;
+      font-size: 11px;
     }
 
-    /* لودر */
     #loader {
       display: none;
       position: absolute;
+      z-index: 2000;
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      z-index: 2000;
-      background: rgba(15, 23, 42, 0.85);
-      color: white;
-      padding: 14px 24px;
+      padding: 13px 20px;
       border-radius: 10px;
+      background: rgba(15, 23, 42, 0.88);
+      color: #fff;
       font-size: 13px;
-      backdrop-filter: blur(4px);
+      text-align: center;
+    }
+
+    #error-box {
+      display: none;
+      position: absolute;
+      z-index: 2001;
+      right: 20px;
+      bottom: 20px;
+      max-width: min(600px, calc(100vw - 40px));
+      padding: 12px 16px;
+      border: 1px solid #fecaca;
+      border-radius: 10px;
+      background: #fff1f2;
+      color: #991b1b;
+      direction: rtl;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .leaflet-control-attribution {
+      direction: ltr;
+    }
+
+    @media (max-width: 600px) {
+      #sidebar {
+        top: 10px;
+        right: 10px;
+        width: min(350px, calc(100vw - 20px));
+        max-height: calc(100vh - 20px);
+      }
+
+      #sidebar-toggle {
+        top: 10px;
+        right: calc(min(350px, 100vw - 20px) + 20px);
+      }
+
+      body.sidebar-closed #sidebar-toggle {
+        right: 10px;
+      }
+
+      #sidebar.hidden {
+        transform: translateX(calc(100% + 14px));
+      }
     }
   </style>
 </head>
+
 <body>
+  <div id="map"></div>
 
-  <div id="loader">در حال پردازش و رسم لایه رستر...</div>
+  <div id="loader">در حال بارگذاری رستر...</div>
+  <div id="error-box"></div>
 
-  <!-- دکمه کشویی کردن منو -->
-  <button id="sidebar-toggle" title="نمایش / مخفی کردن منو">☰</button>
+  <button
+    id="sidebar-toggle"
+    type="button"
+    title="نمایش یا مخفی کردن منو"
+    aria-label="نمایش یا مخفی کردن منو"
+  >☰</button>
 
-  <!-- پنل کنترل راست -->
   <aside id="sidebar">
     <div class="sidebar-header">
-      <h1>پیش‌بینی کیفیت هوا استان فارس</h1>
-      <p>بر اساس مدل CAMS کپرنیک (شبکه رستری)</p>
+      <h1>پیش‌بینی کیفیت هوای استان فارس</h1>
+      <p>بر اساس مدل CAMS کپرنیک، شبکه رستری</p>
     </div>
 
     <div class="sidebar-content">
       <div class="form-group">
-        <label>نوع شاخص آلاینده:</label>
+        <label>نوع آلاینده:</label>
         <div class="pollutant-tabs">
-          <button class="tab-btn active" data-pollutant="pm25">ذرات PM2.5</button>
-          <button class="tab-btn" data-pollutant="pm10">ذرات PM10</button>
+          <button class="tab-btn active" type="button" data-pollutant="pm25">
+            ذرات PM2.5
+          </button>
+          <button class="tab-btn" type="button" data-pollutant="pm10">
+            ذرات PM10
+          </button>
         </div>
       </div>
 
@@ -300,7 +349,6 @@
         <select id="date-select"></select>
       </div>
 
-      <!-- کارت آمار روزانه -->
       <div class="stat-card">
         <div class="stat-item">
           <span class="stat-label">کمینه</span>
@@ -316,265 +364,307 @@
         </div>
       </div>
 
-      <!-- راهنمای رنگی (پیوسته) -->
       <div class="legend-box">
         <div class="legend-title">
           <span>طیف پیوسته غلظت</span>
-          <span id="legend-unit">µg/m³</span>
+          <span>µg/m³</span>
         </div>
         <div class="legend-bar"></div>
-        <div class="legend-ticks" id="legend-ticks">
-          <span>0</span>
-          <span>12</span>
-          <span>35</span>
-          <span>55</span>
-          <span>150</span>
-          <span>250+</span>
-        </div>
+        <div class="legend-ticks" id="legend-ticks"></div>
       </div>
 
-      <div class="status-badge" id="info-status">
-        محدوده رستر کاملاً منطبق بر مرز استان فارس
-      </div>
+      <div id="info-status">مقادیر بر اساس پیش‌بینی مدل CAMS هستند.</div>
     </div>
   </aside>
 
-  <!-- نقشه -->
-  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/georaster"></script>
+  <script src="https://unpkg.com/georaster-layer-for-leaflet"></script>
 
   <script>
-    // راه‌اندازی اولیه نقشه
-    const map = L.map('map', {
+    const map = L.map("map", {
       center: [29.3, 53.2],
       zoom: 7,
       zoomControl: false
     });
 
-    L.control.zoom({ position: 'bottomleft' }).addTo(map);
+    L.control.zoom({ position: "bottomleft" }).addTo(map);
 
-    // لایه نقشه پس‌زمینه CartoDB Positron برای وضوح بالای رنگ‌های رستر
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      maxZoom: 19
-    }).addTo(map);
+    L.tileLayer(
+      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 19
+      }
+    ).addTo(map);
 
     let forecastData = null;
-    let farsPolygonGeoJSON = null;
     let currentRasterLayer = null;
     let farsBorderLayer = null;
-    let activePollutant = 'pm25';
+    let activePollutant = "pm25";
 
-    const loader = document.getElementById('loader');
-    const dateSelect = document.getElementById('date-select');
-    const statMin = document.getElementById('stat-min');
-    const statMean = document.getElementById('stat-mean');
-    const statMax = document.getElementById('stat-max');
-    const sidebar = document.getElementById('sidebar');
-    const sidebarToggle = document.getElementById('sidebar-toggle');
+    // هر درخواست شمارهٔ جداگانه دارد تا پاسخ قدیمی روی تاریخ جدید ننشیند.
+    let rasterRequestId = 0;
 
-    // مدیریت باز و بسته شدن سایدبار راست
-    sidebarToggle.addEventListener('click', () => {
-      sidebar.classList.toggle('hidden');
-      document.body.classList.toggle('sidebar-closed');
-      setTimeout(() => { map.invalidateSize(); }, 300);
+    const loader = document.getElementById("loader");
+    const errorBox = document.getElementById("error-box");
+    const dateSelect = document.getElementById("date-select");
+
+    const statMin = document.getElementById("stat-min");
+    const statMean = document.getElementById("stat-mean");
+    const statMax = document.getElementById("stat-max");
+
+    const sidebar = document.getElementById("sidebar");
+    const sidebarToggle = document.getElementById("sidebar-toggle");
+
+    sidebarToggle.addEventListener("click", () => {
+      const isHidden = sidebar.classList.toggle("hidden");
+      document.body.classList.toggle("sidebar-closed", isHidden);
+
+      window.setTimeout(() => {
+        map.invalidateSize();
+      }, 350);
     });
 
-    // مدیریت تب‌های انتخاب آلاینده
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        e.target.classList.add('active');
-        activePollutant = e.target.dataset.pollutant;
+    document.querySelectorAll(".tab-btn").forEach(button => {
+      button.addEventListener("click", event => {
+        document.querySelectorAll(".tab-btn").forEach(item => {
+          item.classList.remove("active");
+        });
+
+        event.currentTarget.classList.add("active");
+        activePollutant = event.currentTarget.dataset.pollutant;
+
         updateLegendTicks();
         renderCurrentForecast();
       });
     });
 
+    dateSelect.addEventListener("change", renderCurrentForecast);
+
     function updateLegendTicks() {
-      const ticks = document.getElementById('legend-ticks');
-      if (activePollutant === 'pm25') {
-        ticks.innerHTML = '<span>0</span><span>12</span><span>35.4</span><span>55.4</span><span>150.4</span><span>250+</span>';
+      const ticks = document.getElementById("legend-ticks");
+
+      if (activePollutant === "pm25") {
+        ticks.innerHTML =
+          "<span>0</span><span>12</span><span>35.4</span>" +
+          "<span>55.4</span><span>150.4</span><span>250+</span>";
       } else {
-        ticks.innerHTML = '<span>0</span><span>54</span><span>154</span><span>254</span><span>354</span><span>424+</span>';
+        ticks.innerHTML =
+          "<span>0</span><span>54</span><span>154</span>" +
+          "<span>254</span><span>354</span><span>424+</span>";
       }
     }
 
-    // بررسی قرارگیری نقطه در چندضلعی استان فارس (Ray-Casting Algorithm)
-    function pointInPolygon(lat, lng, polyCoords) {
-      let inside = false;
-      for (let i = 0, j = polyCoords.length - 1; i < polyCoords.length; j = i++) {
-        let xi = polyCoords[i][0], yi = polyCoords[i][1];
-        let xj = polyCoords[j][0], yj = polyCoords[j][1];
-        let intersect = ((yi > lat) !== (yj > lat)) &&
-          (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi);
-        if (intersect) inside = !inside;
-      }
-      return inside;
-    }
-
-    function isInsideFars(lat, lng) {
-      if (!farsPolygonGeoJSON) return true;
-      const features = farsPolygonGeoJSON.features;
-      for (let f = 0; f < features.length; f++) {
-        const geom = features[f].geometry;
-        if (geom.type === 'Polygon') {
-          if (pointInPolygon(lat, lng, geom.coordinates[0])) return true;
-        } else if (geom.type === 'MultiPolygon') {
-          for (let k = 0; k < geom.coordinates.length; k++) {
-            if (pointInPolygon(lat, lng, geom.coordinates[k][0])) return true;
-          }
-        }
-      }
-      return false;
-    }
-
-    // درون‌یابی رنگی پیوسته (Continuous Interpolation)
     function interpolateColor(color1, color2, factor) {
-      const result = color1.slice();
-      for (let i = 0; i < 3; i++) {
-        result[i] = Math.round(result[i] + factor * (color2[i] - color1[i]));
-      }
-      return result;
+      return color1.map((value, index) =>
+        Math.round(value + factor * (color2[index] - value))
+      );
     }
 
-    // تابع رنگ‌بندی پیوسته مطابق با استانداردهای کیفیت هوا
-    function getRasterColor(val, pollutant) {
-      // مقیاس رنگی استاندارد [R, G, B]: سبز، زرد، نارنجی، قرمز، بنفش، قهوه‌ای
-      const palette = [
-        { val: 0.0,   c: [0, 228, 0] },     // خوب
-        { val: (pollutant === 'pm25' ? 12.0 : 54.0),   c: [255, 255, 0] },  // متوسط
-        { val: (pollutant === 'pm25' ? 35.4 : 154.0),  c: [255, 126, 0] },  // ناسالم حساس
-        { val: (pollutant === 'pm25' ? 55.4 : 254.0),  c: [255, 0, 0] },    // ناسالم
-        { val: (pollutant === 'pm25' ? 150.4 : 354.0), c: [143, 63, 151] }, // بسیار ناسالم
-        { val: (pollutant === 'pm25' ? 250.4 : 424.0), c: [126, 0, 35] }   // خطرناک
+    function getRasterColor(value, pollutant) {
+      const thresholds = pollutant === "pm25"
+        ? [0, 12, 35.4, 55.4, 150.4, 250.4]
+        : [0, 54, 154, 254, 354, 424];
+
+      const colors = [
+        [0, 228, 0],
+        [255, 255, 0],
+        [255, 126, 0],
+        [255, 0, 0],
+        [143, 63, 151],
+        [126, 0, 35]
       ];
 
-      if (val <= palette[0].val) return `rgba(${palette[0].c.join(',')}, 0.7)`;
-      if (val >= palette[palette.length - 1].val) {
-        return `rgba(${palette[palette.length - 1].c.join(',')}, 0.8)`;
+      if (value <= thresholds[0]) {
+        return `rgba(${colors[0].join(",")}, 0.76)`;
       }
 
-      for (let i = 0; i < palette.length - 1; i++) {
-        if (val >= palette[i].val && val <= palette[i + 1].val) {
-          const factor = (val - palette[i].val) / (palette[i + 1].val - palette[i].val);
-          const rgb = interpolateColor(palette[i].c, palette[i + 1].c, factor);
-          return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.72)`;
+      const last = thresholds.length - 1;
+      if (value >= thresholds[last]) {
+        return `rgba(${colors[last].join(",")}, 0.82)`;
+      }
+
+      for (let i = 0; i < last; i++) {
+        if (value <= thresholds[i + 1]) {
+          const fraction =
+            (value - thresholds[i]) /
+            (thresholds[i + 1] - thresholds[i]);
+
+          const rgb = interpolateColor(colors[i], colors[i + 1], fraction);
+          return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.76)`;
         }
       }
+
       return null;
     }
 
-    // بارگذاری فایل GeoTIFF و افزودن به لایه رستر نقشه
-    async function loadRasterLayer(tiffUrl, pollutant) {
-      loader.style.display = 'block';
+    function getRasterUrl(geotiffPath) {
+      const path = String(geotiffPath || "")
+        .replace(/^\/+/, "")
+        .replace(/^(?:\.\/)+/, "");
+
+      if (!path) {
+        throw new Error("مسیر GeoTIFF در JSON خالی است.");
+      }
+
+      // در JSON مسیر به صورت rasters/filename.tif است.
+      // فایل‌ها در data/rasters/ قرار دارند.
+      if (path.startsWith("data/")) {
+        return new URL(path, window.location.href);
+      }
+
+      return new URL(`data/${path}`, window.location.href);
+    }
+
+    async function loadRasterLayer(geotiffPath, pollutant) {
+      const requestId = ++rasterRequestId;
+
+      errorBox.style.display = "none";
+
+      if (currentRasterLayer) {
+        map.removeLayer(currentRasterLayer);
+        currentRasterLayer = null;
+      }
+
+      loader.textContent = "در حال بارگذاری رستر...";
+      loader.style.display = "block";
 
       try {
-        const response = await fetch(tiffUrl);
-        if (!response.ok) throw new Error(`خطا در دریافت فایل رستر: ${response.statusText}`);
-        const arrayBuffer = await response.arrayBuffer();
-        const georaster = await parseGeoraster(arrayBuffer);
+        const rasterUrl = getRasterUrl(geotiffPath);
 
-        if (currentRasterLayer) {
-          map.removeLayer(currentRasterLayer);
-        }
+        // جلوگیری از استفادهٔ مرورگر از نسخهٔ کش‌شدهٔ GeoTIFF
+        rasterUrl.searchParams.set("_refresh", Date.now().toString());
 
-        currentRasterLayer = new GeoRasterLayer({
-          georaster: georaster,
-          opacity: 0.85,
-          pixelValuesToColorFn: values => {
-            const val = values[0];
-            // حذف مقادیر بدون داده یا منفی
-            if (val === undefined || val === null || isNaN(val) || val <= 0 || val > 1000) {
-              return null;
-            }
-            return getRasterColor(val, pollutant);
-          },
-          resolution: 256 // کیفیت رندر مناسب و نرم
+        console.log("بارگذاری رستر:", rasterUrl.href);
+
+        const response = await fetch(rasterUrl.href, {
+          cache: "no-store"
         });
 
+        if (!response.ok) {
+          throw new Error(
+            `دریافت فایل ناموفق بود: HTTP ${response.status}. مسیر: ${rasterUrl.pathname}`
+          );
+        }
+
+        const buffer = await response.arrayBuffer();
+        const raster = await parseGeoraster(buffer);
+
+        // اگر در این فاصله تاریخ یا آلاینده عوض شده باشد، این پاسخ کنار گذاشته می‌شود.
+        if (requestId !== rasterRequestId) return;
+
+        const noDataValue = raster.noDataValue;
+
+        const newLayer = new GeoRasterLayer({
+          georaster: raster,
+          opacity: 1,
+          resolution: 256,
+          pixelValuesToColorFn: pixelValues => {
+            const rawValue = pixelValues && pixelValues[0];
+
+            if (
+              rawValue === undefined ||
+              rawValue === null ||
+              !Number.isFinite(Number(rawValue))
+            ) {
+              return null;
+            }
+
+            const value = Number(rawValue);
+
+            if (
+              (noDataValue !== null &&
+                noDataValue !== undefined &&
+                value === Number(noDataValue)) ||
+              value <= 0 ||
+              value > 1000
+            ) {
+              return null;
+            }
+
+            return getRasterColor(value, pollutant);
+          }
+        });
+
+        if (requestId !== rasterRequestId) return;
+
+        currentRasterLayer = newLayer;
         currentRasterLayer.addTo(map);
 
-        // مرز استان همواره بالای رستر قرار گیرد
         if (farsBorderLayer) {
           farsBorderLayer.bringToFront();
         }
-      } catch (err) {
-        console.error("خطا در رندر رستر:", err);
+
+        console.log("رستر با موفقیت بارگذاری شد:", rasterUrl.pathname);
+      } catch (error) {
+        if (requestId === rasterRequestId) {
+          console.error("خطا در بارگذاری رستر:", error);
+          errorBox.textContent = error.message;
+          errorBox.style.display = "block";
+        }
       } finally {
-        loader.style.display = 'none';
+        if (requestId === rasterRequestId) {
+          loader.style.display = "none";
+        }
       }
     }
 
-    // رندر مجدد بر اساس آلاینده و تاریخ انتخاب‌شده
     function renderCurrentForecast() {
-      if (!forecastData || !forecastData.days) return;
+      if (!forecastData || !Array.isArray(forecastData.days)) return;
 
       const selectedDate = dateSelect.value;
-      const dayData = forecastData.days.find(d => d.date === selectedDate);
-      if (!dayData) return;
+      const day = forecastData.days.find(item => item.date === selectedDate);
 
-      const pData = dayData.pollutants[activePollutant];
-      if (!pData) return;
-
-      // نمایش آمار
-      statMin.innerText = pData.min.toFixed(1);
-      statMean.innerText = pData.mean.toFixed(1);
-      statMax.innerText = pData.max.toFixed(1);
-
-      // اصلاح مسیر رستر به data/ (با توجه به ساختار مخزن شما)
-      let rasterPath = pData.geotiff;
-      if (!rasterPath.startsWith('data/') && !rasterPath.startsWith('./')) {
-        rasterPath = 'data/' + rasterPath;
+      if (!day || !day.pollutants || !day.pollutants[activePollutant]) {
+        errorBox.textContent = "برای تاریخ یا آلایندهٔ انتخاب‌شده داده‌ای پیدا نشد.";
+        errorBox.style.display = "block";
+        return;
       }
 
-      loadRasterLayer(rasterPath, activePollutant);
+      const pollutantData = day.pollutants[activePollutant];
+
+      statMin.textContent = Number(pollutantData.min).toFixed(1);
+      statMean.textContent = Number(pollutantData.mean).toFixed(1);
+      statMax.textContent = Number(pollutantData.max).toFixed(1);
+
+      loadRasterLayer(pollutantData.geotiff, activePollutant);
     }
 
-    dateSelect.addEventListener('change', renderCurrentForecast);
+    async function fetchJson(url) {
+      const requestUrl = new URL(url, window.location.href);
+      requestUrl.searchParams.set("_refresh", Date.now().toString());
 
-    // شروع برنامه و بارگذاری داده‌های اولیه
+      const response = await fetch(requestUrl.href, {
+        cache: "no-store"
+      });
+
+      if (!response.ok) {
+        throw new Error(`دریافت ${url} ناموفق بود: HTTP ${response.status}`);
+      }
+
+      return response.json();
+    }
+
     async function init() {
       try {
-        // بارگذاری مرز استان فارس
-        const farsRes = await fetch('fars.json');
-        farsPolygonGeoJSON = await farsRes.json();
+        const boundary = await fetchJson("fars.json");
 
-        farsBorderLayer = L.geoJSON(farsPolygonGeoJSON, {
+        farsBorderLayer = L.geoJSON(boundary, {
           style: {
-            color: '#1e293b',
+            color: "#1e293b",
             weight: 2,
-            dashArray: '4, 4',
-            fillColor: 'transparent',
+            dashArray: "5, 5",
+            fill: false,
             fillOpacity: 0
           }
         }).addTo(map);
 
-        map.fitBounds(farsBorderLayer.getBounds(), { padding: [20, 20] });
+        const bounds = farsBorderLayer.getBounds();
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [20, 20] });
+        }
 
-        // بارگذاری داده‌های پیش‌بینی
-        const forecastRes = await fetch('data/air_quality_forecast.json');
-        forecastData = await forecastRes.json();
+        forecastData = await fetchJson("data/air_quality_forecast.json");
 
-        // پر کردن لیست انتخاب روزها
-        dateSelect.innerHTML = '';
-        forecastData.days.forEach(d => {
-          const opt = document.createElement('option');
-          opt.value = d.date;
-          opt.textContent = `${d.date} (${d.pollutants.pm25.valid_hour_count} ساعت)`;
-          dateSelect.appendChild(opt);
-        });
-
-        updateLegendTicks();
-        renderCurrentForecast();
-
-      } catch (e) {
-        console.error("خطا در بارگذاری اولیه داده‌ها:", e);
-        loader.style.display = 'block';
-        loader.textContent = 'خطا در بارگذاری فایل‌های پیش‌بینی یا مرز استان.';
-      }
-    }
-
-    init();
-  </script>
-</body>
-</html>
+        if (!Array.isArray(forecastData.days) || forecastData.days.length === 0) {
