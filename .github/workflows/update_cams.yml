@@ -40,20 +40,7 @@ jobs:
             exit 1
           fi
 
-          if [[ "$ADS_API_KEY" != *:* ]]; then
-            echo "::error::ADS_API_KEY must have the format UID:APIKEY."
-            exit 1
-          fi
-
-          UID_PART="${ADS_API_KEY%%:*}"
-          API_PART="${ADS_API_KEY#*:}"
-
-          if [ -z "$UID_PART" ] || [ -z "$API_PART" ]; then
-            echo "::error::ADS_API_KEY has an incomplete format."
-            exit 1
-          fi
-
-          echo "ADS API Secret format is valid."
+          echo "ADS API Secret is present."
 
       - name: Download and process CAMS data
         env:
