@@ -1,6 +1,9 @@
 name: Update CAMS Air Quality
 
 on:
+  schedule:
+    # اجرا هر روز ساعت 22:30 به وقت UTC (ساعت 02:00 بامداد به وقت ایران)
+    - cron: '30 22 * * *'
   workflow_dispatch:
     inputs:
       request_date:
@@ -62,7 +65,7 @@ jobs:
           git add data/
 
           if ! git diff --cached --quiet; then
-            git commit -m "Update CAMS air quality data"
+            git commit -m "Update CAMS air quality data [automated]"
             git push
           else
             echo "No changes to commit."
